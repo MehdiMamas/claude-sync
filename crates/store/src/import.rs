@@ -297,6 +297,15 @@ impl Reader<'_> {
                     off
                 ],
             )?;
+            // v1 kept the host's ruleset state in status.json; v2 reads `host-lock/<repo>`.
+            if let Some(lock) = statuses.get(g).and_then(|s| s["hostLock"].as_str()) {
+                if host {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                        params![format!("host-lock/{g}"), lock.as_bytes()],
+                    )?;
+                }
+            }
             let sync = statuses.get(g).and_then(|s| s["lastSyncUnix"].as_i64());
             self.base(tx, g, sync)?;
             self.reviews(tx, g, &eff, reviews.get(g))?;

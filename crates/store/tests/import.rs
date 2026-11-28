@@ -139,6 +139,14 @@ fn imports_every_v1_file_into_the_tables() {
             ["sample-org/friends-data", "host", "active", "1", "0"]
         ]
     );
+    // the host's v1 ruleset state carries over, as raw text like the v2 writer stores it
+    assert_eq!(
+        rows(
+            &h,
+            "SELECT key, CAST(value AS TEXT) FROM settings WHERE key LIKE 'host-lock/%'"
+        ),
+        [["host-lock/sample-org/friends-data", "on"]]
+    );
     // base head with its ETag, and every base file by git blob sha ("demo skill\n")
     assert_eq!(
         rows(
