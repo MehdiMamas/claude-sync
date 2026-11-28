@@ -7,3 +7,5 @@ node_modules/
 dist/
 .vercel/
 *.key
+coverage/
+lcov.info

@@ -16,6 +16,8 @@
   <a href="https://github.com/MehdiMamas/claude-sync/releases"><img src="https://img.shields.io/github/downloads/MehdiMamas/claude-sync/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(beta)-blue" alt="Platforms: Windows, macOS, Linux (beta)">
   <a href="https://scorecard.dev/viewer/?uri=github.com/MehdiMamas/claude-sync"><img src="https://api.scorecard.dev/projects/github.com/MehdiMamas/claude-sync/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/17254"><img src="https://www.bestpractices.dev/projects/17254/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://codecov.io/gh/MehdiMamas/claude-sync"><img src="https://codecov.io/gh/MehdiMamas/claude-sync/graph/badge.svg" alt="codecov"></a>
   <a href="https://github.com/MehdiMamas/claude-sync/actions/workflows/reuse.yml"><img src="https://github.com/MehdiMamas/claude-sync/actions/workflows/reuse.yml/badge.svg" alt="REUSE"></a>
 </p>
 
