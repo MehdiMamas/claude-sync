@@ -146,7 +146,8 @@ impl Cli {
     }
 }
 
-/// A short reason for a failed command: its last non-empty output line, redacted.
+/// A short reason for a failed command: its last paragraph (a message wrapped over several
+/// lines stays whole), redacted.
 fn reason(stdout: &str, stderr: &str, code: i32) -> String {
     let all = format!("{stdout}\n{stderr}").to_lowercase();
     if all.contains("--yes") || all.contains(" -y") {
@@ -154,10 +155,15 @@ fn reason(stdout: &str, stderr: &str, code: i32) -> String {
                 with claude plugin install"
             .into();
     }
-    let line = [stderr, stdout]
-        .iter()
-        .find_map(|s| s.lines().rev().map(str::trim).find(|l| !l.is_empty()))
-        .map(redact);
+    let line = [stderr, stdout].iter().find_map(|s| {
+        let lines: Vec<&str> = s.lines().map(str::trim).collect();
+        let end = lines.iter().rposition(|l| !l.is_empty())?;
+        let start = lines[..end]
+            .iter()
+            .rposition(|l| l.is_empty())
+            .map_or(0, |i| i + 1);
+        Some(redact(&lines[start..=end].join(" ")))
+    });
     match line {
         Some(l) if l.chars().count() > 200 => {
             format!("{}…", l.chars().take(200).collect::<String>())
@@ -594,5 +600,21 @@ impl Core {
                 work,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reason;
+
+    #[test]
+    fn a_wrapped_error_message_is_kept_whole() {
+        let err = "Updating...\n\nFailed to update brag@claude-mods: marketplace not found.\nMake sure it is added\nand the repository exists.\n";
+        assert_eq!(
+            reason("", err, 1),
+            "Failed to update brag@claude-mods: marketplace not found. Make sure it is added and the repository exists."
+        );
+        assert_eq!(reason("", "", 3), "exit code 3");
+        assert_eq!(reason("only line", "", 1), "only line");
     }
 }
