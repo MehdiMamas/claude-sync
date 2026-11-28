@@ -28,6 +28,9 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # codecov-action OIDC upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,3 +107,23 @@ jobs:
       - name: pnpm -C relay typecheck
         if: ${{ !cancelled() }}
         run: pnpm -C relay typecheck
+
+      # Coverage runs on Linux only, and an upload failure never fails CI.
+      - name: Rust toolchain llvm-tools
+        if: ${{ runner.os == 'Linux' && !cancelled() }}
+        run: rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: ${{ runner.os == 'Linux' && !cancelled() }}
+        with:
+          tool: cargo-llvm-cov
+      - name: Coverage (rust, app/ui)
+        if: ${{ runner.os == 'Linux' && !cancelled() }}
+        run: |
+          cargo llvm-cov --workspace --lcov --output-path lcov.info
+          pnpm -C app/ui exec vitest run --coverage
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: ${{ runner.os == 'Linux' && !cancelled() }}
+        with:
+          use_oidc: true
+          files: lcov.info,app/ui/coverage/lcov.info
+          fail_ci_if_error: false

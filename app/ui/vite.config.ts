@@ -12,5 +12,9 @@ export default defineConfig({
     sourcemap: false,
     reportCompressedSize: false,
   },
-  test: { include: ["src/**/*.test.{ts,tsx}"], environment: "node" },
+  test: {
+    include: ["src/**/*.test.{ts,tsx}"],
+    environment: "node",
+    coverage: { provider: "v8", reporter: ["lcov"], include: ["src/**"] },
+  },
 });
