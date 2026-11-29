@@ -17,7 +17,7 @@ use claude_sync_store::Db;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -56,8 +56,7 @@ impl JobsEnv {
             login_path: Arc::new(login_shell_path),
             online: Arc::new(online),
             spawn: Arc::new(move |args| {
-                let mut c = Command::new(&spawn_exe);
-                claude_sync_fs::quiet(&mut c);
+                let mut c = claude_sync_fs::command(&spawn_exe);
                 c.args(args)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
@@ -72,7 +71,8 @@ impl JobsEnv {
 
 fn os_kind(home: &Path, state: &Path) -> Kind {
     let out = |p: &str, a: &[&str]| {
-        claude_sync_fs::quiet(Command::new(p).args(a))
+        claude_sync_fs::command(p)
+            .args(a)
             .output()
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
@@ -126,13 +126,13 @@ fn login_shell_path() -> Option<OsString> {
         return None;
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut child =
-        claude_sync_fs::quiet(Command::new(shell).args(["-ilc", "printf %s \"$PATH\""]))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
+    let mut child = claude_sync_fs::command(shell)
+        .args(["-ilc", "printf %s \"$PATH\""])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
     let deadline = Instant::now() + Duration::from_secs(10);
     while child.try_wait().ok()?.is_none() {
         if Instant::now() > deadline {
@@ -664,7 +664,7 @@ impl Core {
         if let Some(p) = &path {
             let _ = writeln!(log, "[claude-sync] PATH: {}", p.to_string_lossy());
         }
-        let mut cmd = Command::new(&claude);
+        let mut cmd = claude_sync_fs::command(&claude);
         cmd.arg("-p")
             .arg(&j.prompt)
             .args(&j.args)
@@ -676,7 +676,6 @@ impl Core {
         if let Some(p) = path {
             cmd.env("PATH", p);
         }
-        claude_sync_fs::quiet(&mut cmd);
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
         let result = (|| -> std::io::Result<Option<i32>> {

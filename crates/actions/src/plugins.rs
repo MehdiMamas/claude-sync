@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Per `claude plugin` command.
@@ -59,8 +59,7 @@ struct Cli {
 
 impl Cli {
     fn run(&self, args: &[&str]) -> std::result::Result<String, String> {
-        let mut c = Command::new(&self.claude);
-        claude_sync_fs::quiet(&mut c);
+        let mut c = claude_sync_fs::command(&self.claude);
         c.args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

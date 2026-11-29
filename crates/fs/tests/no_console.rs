@@ -1,34 +1,21 @@
-//! No child process of the Windows app or CLI may open a console window (#178). A text scan:
-//! every `Command::new(` must be followed, within a few lines, by `quiet(` (which sets
-//! `CREATE_NO_WINDOW`), `creation_flags`, or a `run_command*` call (which calls `quiet`),
-//! unless the site is on the unix- or macOS-only list below.
+//! No child process of the Windows app or CLI may open a console window (#178, #247). Every
+//! spawn goes through `claude_sync_fs::command`, which sets `CREATE_NO_WINDOW`; clippy's
+//! `disallowed-methods` (clippy.toml) refuses `std::process::Command::new`, and this text scan
+//! also catches any other `Command::new(` (tokio, an alias) outside the allowed sites.
 use std::path::{Path, PathBuf};
 
-/// Lines after the spawn in which the flag must appear.
-const WINDOW: usize = 12;
-
-/// Spawns that never run on Windows: (file, program text on the spawn line; `None` = any).
-const UNIX_ONLY: [(&str, Option<&str>); 6] = [
-    // systemd and crontab.
-    ("crates/cli/src/service.rs", None),
-    // `open`, macOS.
+/// The only raw spawns: (file, text on the spawn line).
+const ALLOWED: [(&str, &str); 2] = [
+    // the helper itself
     (
-        "app/src-tauri/src/commands.rs",
-        Some("Command::new(\"open\")"),
+        "crates/fs/src/lib.rs",
+        "std::process::Command::new(program)",
     ),
     // The setup chat of `claude-sync packs setup` runs `claude` in the caller's own console
-    // (inherited, interactive), so no window can open.
-    ("crates/cli/src/run.rs", Some("Command::new(&claude)")),
-    // `ps`, unix (the Windows branch uses `tasklist` with `creation_flags`).
-    ("app/src-tauri/src/cli.rs", Some("Command::new(\"ps\")")),
-    // `systemctl --user restart`, and the unix-only test that spawns itself.
+    // (inherited, interactive), so it must not get CREATE_NO_WINDOW.
     (
-        "crates/actions/src/handover.rs",
-        Some("Command::new(\"systemctl\")"),
-    ),
-    (
-        "crates/actions/src/handover.rs",
-        Some("Command::new(std::env::current_exe()"),
+        "crates/cli/src/run.rs",
+        "std::process::Command::new(&claude)",
     ),
 ];
 
@@ -49,33 +36,22 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Spawns without a console flag in `text` (the file `rel`): `file:line` each.
+/// Raw spawns in `text` (the file `rel`): `file:line` each.
 fn offenders(rel: &str, text: &str) -> Vec<String> {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut bad = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        if !line.contains("Command::new(") || line.trim_start().starts_with("//") {
-            continue;
-        }
-        let allowed = UNIX_ONLY
-            .iter()
-            .any(|(f, prog)| *f == rel && prog.is_none_or(|p| line.contains(p)));
-        let end = (i + WINDOW + 1).min(lines.len());
-        let flagged = lines[i..end].iter().any(|l| {
-            [
-                "quiet(",
-                "creation_flags",
-                "run_command(",
-                "run_command_input(",
-            ]
-            .iter()
-            .any(|m| l.contains(m))
-        });
-        if !allowed && !flagged {
-            bad.push(format!("{rel}:{}", i + 1));
-        }
-    }
-    bad
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            (l.contains("Command::new(") || l.contains("clippy::disallowed_methods"))
+                && !l.trim_start().starts_with("//")
+        })
+        // the clippy allow is only for the allowed sites too
+        .filter(|(_, l)| {
+            !ALLOWED.iter().any(|(f, p)| {
+                *f == rel && (l.contains(p) || l.contains("allow(clippy::disallowed_methods)"))
+            })
+        })
+        .map(|(i, _)| format!("{rel}:{}", i + 1))
+        .collect()
 }
 
 fn repo_root() -> PathBuf {
@@ -103,27 +79,43 @@ fn every_spawn_hides_its_console_window() {
     }
     assert!(
         bad.is_empty(),
-        "spawns without quiet()/creation_flags (a console window flashes on Windows): {bad:?}"
+        "raw spawns, use claude_sync_fs::command (a console window flashes on Windows): {bad:?}"
     );
 }
 
 #[test]
-fn quiet_sets_create_no_window() {
+fn command_sets_create_no_window() {
     let text = std::fs::read_to_string(repo_root().join("crates/fs/src/lib.rs")).unwrap();
-    let start = text.find("pub fn quiet(").expect("quiet");
+    let start = text.find("pub fn command(").expect("command");
     assert!(
         text[start..].contains("creation_flags(0x0800_0000)"),
-        "quiet must set CREATE_NO_WINDOW"
+        "command must set CREATE_NO_WINDOW"
     );
 }
 
 #[test]
-fn the_scan_catches_a_spawn_without_the_flag() {
-    let bad = "fn f() {\n    let mut cmd = Command::new(\"x\");\n    cmd.output();\n}\n";
+fn the_scan_catches_a_raw_spawn() {
+    // #247: a raw spawn next to a hidden one was missed by the old 12-line window.
+    let bad = "fn f() {
+    let o = std::process::Command::new(\"tailscale\").output();
+    let c = claude_sync_fs::command(\"ssh-keygen\");
+}
+";
     assert_eq!(
         offenders("crates/fs/src/x.rs", bad),
         ["crates/fs/src/x.rs:2"]
     );
-    let ok = format!("{bad}// pad\n").replace("cmd.output();", "quiet(&mut cmd).output();");
+    let tokio = "let c = tokio::process::Command::new(\"x\");";
+    assert_eq!(
+        offenders("crates/fs/src/x.rs", tokio),
+        ["crates/fs/src/x.rs:1"]
+    );
+    let allow = "#[allow(clippy::disallowed_methods)]";
+    assert_eq!(
+        offenders("crates/fs/src/x.rs", allow),
+        ["crates/fs/src/x.rs:1"]
+    );
+    assert!(offenders("crates/cli/src/run.rs", allow).is_empty());
+    let ok = bad.replace("std::process::Command::new", "claude_sync_fs::command");
     assert!(offenders("crates/fs/src/x.rs", &ok).is_empty());
 }

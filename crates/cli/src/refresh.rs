@@ -29,9 +29,9 @@ fn refresh_with(exe: &Path, running: impl Fn(&Path) -> bool) -> bool {
     if !running(exe) {
         return false;
     }
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = claude_sync_fs::command(exe);
     cmd.arg("--refresh");
-    claude_sync_fs::quiet(&mut cmd).spawn().is_ok()
+    cmd.spawn().is_ok()
 }
 
 pub fn refresh_running_app(exe: &Path) {

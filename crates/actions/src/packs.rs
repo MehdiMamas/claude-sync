@@ -9,7 +9,7 @@ use claude_sync_fs::atomic::sha256_hex;
 use claude_sync_fs::redact::redact;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 const KEY: &str = "packs";
@@ -696,8 +696,7 @@ fn run_check(dir: &std::path::Path, run: &[String], secs: u32) -> (i32, String) 
         );
         l.chars().take(200).collect::<String>()
     };
-    let mut c = Command::new(&run[0]);
-    claude_sync_fs::quiet(&mut c);
+    let mut c = claude_sync_fs::command(&run[0]);
     c.args(&run[1..])
         .current_dir(dir)
         .stdin(Stdio::null())
