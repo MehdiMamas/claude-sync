@@ -476,6 +476,11 @@ impl Core {
         {
             self.invitations = list
                 .into_iter()
+                .filter(|i| {
+                    i.repository
+                        .as_ref()
+                        .is_some_and(|r| self.is_group_invite(r))
+                })
                 .filter_map(|i| {
                     Some(InvitationView {
                         id: i.id,

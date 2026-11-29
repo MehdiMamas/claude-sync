@@ -488,16 +488,39 @@ async fn discover_lists_unjoined_private_groups() {
 async fn invitations_and_pause_and_a_401_stops_the_loop() {
     let t = T::new().await;
     let h = t.signed_in().await;
-    t.mock("GET", "/user/repository_invitations", 200, json!([{"id": 7, "repository": {"name": "t", "full_name": "zed/t", "private": true}, "inviter": {"login": "zed"}, "created_at": "2024-01-02T03:04:05Z"}])).await;
+    // Only claude-sync groups count: the topic, else (topics unreadable before accepting) the
+    // default group repo name. zed/app is someone's plain repo.
+    t.mock("GET", "/user/repository_invitations", 200, json!([
+        {"id": 7, "repository": {"name": "t", "full_name": "zed/t", "private": true, "topics": ["claude-sync-group"]}, "inviter": {"login": "zed"}, "created_at": "2024-01-02T03:04:05Z"},
+        {"id": 8, "repository": {"name": "app", "full_name": "zed/app", "private": true, "topics": []}, "inviter": {"login": "zed"}},
+        {"id": 9, "repository": {"name": "tools", "full_name": "zed/tools", "private": true}, "inviter": {"login": "zed"}},
+        {"id": 10, "repository": {"name": "claude-sync-data", "full_name": "bo/claude-sync-data", "private": true}, "inviter": {"login": "bo"}}
+    ])).await;
+    t.mock(
+        "GET",
+        "/repos/zed/tools/topics",
+        404,
+        json!({"message": "Not Found"}),
+    )
+    .await;
+    t.mock(
+        "GET",
+        "/repos/bo/claude-sync-data/topics",
+        404,
+        json!({"message": "Not Found"}),
+    )
+    .await;
     h.send(Command::WindowOpened).await.unwrap();
+    let ids: Vec<u64> = h.snapshot().invitations.iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![7, 10]);
     assert_eq!(
-        h.snapshot().invitations,
-        vec![InvitationView {
+        h.snapshot().invitations[0],
+        InvitationView {
             id: 7,
             repo: "zed/t".into(),
             inviter: "zed".into(),
             created_at: Some(1704164645)
-        }]
+        }
     );
     h.send(Command::SetInterval { secs: 5 }).await.unwrap();
     assert_eq!(h.snapshot().interval_secs, 30); // clamped to 30 s .. 15 min
@@ -522,6 +545,35 @@ async fn invitations_and_pause_and_a_401_stops_the_loop() {
     assert!(s.notifications.iter().any(|n| n
         .text
         .contains("GitHub no longer accepts the sign-in of ann")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accepting_an_invitation_joins_the_group() {
+    let t = T::new().await;
+    let h = t.signed_in().await;
+    t.mock("GET", "/user/repository_invitations", 200, json!([{"id": 7, "repository": {"name": "team", "full_name": "zed/team", "private": true, "topics": ["claude-sync-group"]}, "inviter": {"login": "zed"}}])).await;
+    t.mock("PATCH", "/user/repository_invitations/7", 204, json!(null))
+        .await;
+    t.mock(
+        "GET",
+        "/repos/zed/team",
+        200,
+        json!({"name": "team", "full_name": "zed/team", "private": true}),
+    )
+    .await;
+    t.push_chain("zed/team").await;
+    h.send(Command::WindowOpened).await.unwrap();
+    let e = h.send(Command::AcceptInvitation { id: 7 }).await.unwrap();
+    assert!(
+        matches!(e, Event::Joined { ref repo, .. } if repo == "zed/team"),
+        "{e:?}"
+    );
+    let s = h.snapshot();
+    assert!(s.invitations.is_empty());
+    assert_eq!(
+        s.groups.iter().map(|g| g.repo.as_str()).collect::<Vec<_>>(),
+        vec!["zed/team"]
+    );
 }
 
 fn b64(s: &str) -> String {
@@ -4679,7 +4731,7 @@ async fn a_hand_edit_shows_in_the_snapshot_and_notifies_once_without_a_sync() {
 async fn a_new_invitation_raises_one_notification_even_when_polled_again() {
     let t = T::new().await;
     let h = t.signed_in().await;
-    t.mock("GET", "/user/repository_invitations", 200, json!([{"id": 7, "repository": {"name": "t", "full_name": "zed/t", "private": true}, "inviter": {"login": "zed"}}])).await;
+    t.mock("GET", "/user/repository_invitations", 200, json!([{"id": 7, "repository": {"name": "t", "full_name": "zed/t", "private": true, "topics": ["claude-sync-group"]}, "inviter": {"login": "zed"}}])).await;
     h.send(Command::WindowOpened).await.unwrap();
     h.send(Command::WindowOpened).await.unwrap();
     let n: Vec<_> = h
