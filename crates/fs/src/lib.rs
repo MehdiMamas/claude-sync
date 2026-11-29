@@ -28,6 +28,7 @@ pub const NOT_OBJECT_LOCAL: &str =
 /// Windows it sets CREATE_NO_WINDOW, so no console or Terminal window flashes.
 #[allow(clippy::disallowed_methods)]
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)] // mutated only on Windows
     let mut cmd = std::process::Command::new(program);
     #[cfg(windows)]
     {
