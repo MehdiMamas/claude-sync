@@ -40,8 +40,16 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn offenders(rel: &str, text: &str) -> Vec<String> {
     text.lines()
         .enumerate()
-        .filter(|(_, l)| l.contains("Command::new(") && !l.trim_start().starts_with("//"))
-        .filter(|(_, l)| !ALLOWED.iter().any(|(f, p)| *f == rel && l.contains(p)))
+        .filter(|(_, l)| {
+            (l.contains("Command::new(") || l.contains("clippy::disallowed_methods"))
+                && !l.trim_start().starts_with("//")
+        })
+        // the clippy allow is only for the allowed sites too
+        .filter(|(_, l)| {
+            !ALLOWED.iter().any(|(f, p)| {
+                *f == rel && (l.contains(p) || l.contains("allow(clippy::disallowed_methods)"))
+            })
+        })
         .map(|(i, _)| format!("{rel}:{}", i + 1))
         .collect()
 }
@@ -102,6 +110,12 @@ fn the_scan_catches_a_raw_spawn() {
         offenders("crates/fs/src/x.rs", tokio),
         ["crates/fs/src/x.rs:1"]
     );
+    let allow = "#[allow(clippy::disallowed_methods)]";
+    assert_eq!(
+        offenders("crates/fs/src/x.rs", allow),
+        ["crates/fs/src/x.rs:1"]
+    );
+    assert!(offenders("crates/cli/src/run.rs", allow).is_empty());
     let ok = bad.replace("std::process::Command::new", "claude_sync_fs::command");
     assert!(offenders("crates/fs/src/x.rs", &ok).is_empty());
 }
