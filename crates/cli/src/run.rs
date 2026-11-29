@@ -341,9 +341,8 @@ fn join(ctx: &Ctx, repo: &str) -> Res {
         .into_iter()
         .find(|i| i.repo.eq_ignore_ascii_case(repo));
     let joined = match invite {
-        Some(i) => core
-            .handle(Command::AcceptInvitation { id: i.id })
-            .and_then(|_| core.handle(Command::Join { repo: repo.into() })),
+        // Accepting also joins.
+        Some(i) => core.handle(Command::AcceptInvitation { id: i.id }),
         None => core.handle(Command::Join { repo: repo.into() }),
     };
     let warning = match joined {

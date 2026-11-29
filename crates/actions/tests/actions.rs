@@ -522,6 +522,23 @@ async fn invitations_and_pause_and_a_401_stops_the_loop() {
             created_at: Some(1704164645)
         }
     );
+    // A failed topics read (not 403/404) keeps the last list instead of dropping invitations.
+    t.server.reset().await;
+    t.mock("GET", "/user", 200, json!({"login": "ann", "id": 1}))
+        .await;
+    t.mock("GET", "/user/repository_invitations", 200, json!([
+        {"id": 9, "repository": {"name": "tools", "full_name": "zed/tools", "private": true}, "inviter": {"login": "zed"}}
+    ])).await;
+    t.mock(
+        "GET",
+        "/repos/zed/tools/topics",
+        502,
+        json!({"message": "Bad gateway"}),
+    )
+    .await;
+    h.send(Command::WindowOpened).await.unwrap();
+    let ids: Vec<u64> = h.snapshot().invitations.iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![7, 10]);
     h.send(Command::SetInterval { secs: 5 }).await.unwrap();
     assert_eq!(h.snapshot().interval_secs, 30); // clamped to 30 s .. 15 min
     h.send(Command::Pause).await.unwrap();
