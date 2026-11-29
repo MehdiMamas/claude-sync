@@ -24,8 +24,11 @@ pub use exec::{Applied, Error, Exec, Result};
 pub const NOT_OBJECT_LOCAL: &str =
     "settings.json is not one JSON object, so nothing was merged; settings.json was not changed";
 
-/// No console window flashes for a child process on Windows (CREATE_NO_WINDOW).
-pub fn quiet(cmd: &mut std::process::Command) -> &mut std::process::Command {
+/// The only way to start a child process (clippy `disallowed-methods`, #178, #247): on
+/// Windows it sets CREATE_NO_WINDOW, so no console or Terminal window flashes.
+#[allow(clippy::disallowed_methods)]
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

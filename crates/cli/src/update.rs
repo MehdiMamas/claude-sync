@@ -118,9 +118,8 @@ fn replace(archive: &[u8], name: &str, work: &Path, exe: &Path) -> Result<(), St
     let file = work.join(name);
     std::fs::write(&file, archive).map_err(|e| e.to_string())?;
     // `tar` reads .tar.gz everywhere and .zip on Windows (bsdtar), as v1 relied on.
-    let mut cmd = std::process::Command::new("tar");
+    let mut cmd = claude_sync_fs::command("tar");
     cmd.arg("-xf").arg(&file).arg("-C").arg(work);
-    claude_sync_fs::quiet(&mut cmd);
     let status = cmd.status().map_err(|e| format!("cannot run tar: {e}"))?;
     if !status.success() {
         return Err("tar could not open the archive; nothing was changed".into());
@@ -201,8 +200,7 @@ mod tests {
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("claude-sync-cli"), body).unwrap();
         let out = dir.join("a.tar.gz");
-        let mut tar = std::process::Command::new("tar");
-        claude_sync_fs::quiet(&mut tar);
+        let mut tar = claude_sync_fs::command("tar");
         let st = tar
             .arg("-czf")
             .arg(&out)

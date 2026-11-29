@@ -47,7 +47,7 @@ pub struct RealProbe;
 
 impl Probe for RealProbe {
     fn tailscale_ip(&self) -> Option<String> {
-        let o = std::process::Command::new("tailscale")
+        let o = crate::command("tailscale")
             .args(["ip", "-4"])
             .output()
             .ok()?;
@@ -56,8 +56,7 @@ impl Probe for RealProbe {
         (o.status.success() && ip.parse::<std::net::Ipv4Addr>().is_ok()).then(|| ip.to_string())
     }
     fn keygen(&self, path: &Path) -> Result<()> {
-        let mut c = std::process::Command::new("ssh-keygen");
-        crate::quiet(&mut c);
+        let mut c = crate::command("ssh-keygen");
         let o = c
             .args(["-t", "ed25519", "-N", "", "-q", "-f"])
             .arg(path)

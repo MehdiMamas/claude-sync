@@ -429,9 +429,8 @@ pub struct SystemRunner;
 impl Runner for SystemRunner {
     fn run(&self, program: &str, args: &[String], stdin: Option<&[u8]>) -> std::io::Result<Out> {
         use std::io::Write;
-        use std::process::{Command, Stdio};
-        let mut c = Command::new(program);
-        crate::quiet(&mut c);
+        use std::process::Stdio;
+        let mut c = crate::command(program);
         c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         c.stdin(if stdin.is_some() {
             Stdio::piped()

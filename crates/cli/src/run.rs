@@ -672,6 +672,8 @@ fn packs(ctx: &Ctx, cmd: PacksCmd, group: Option<String>) -> Res {
             // as v1: Claude Code runs here, in the pack's folder; then the check runs
             let (dir, msg, claude) = core.pack_chat(&repo, &id)?;
             eprintln!("Starting Claude Code in {} ...", dir.display());
+            // Interactive: runs in the caller's own console, so it must not get CREATE_NO_WINDOW.
+            #[allow(clippy::disallowed_methods)]
             std::process::Command::new(&claude)
                 .arg(&msg)
                 .current_dir(&dir)

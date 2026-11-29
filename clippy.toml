@@ -1,0 +1,3 @@
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "use claude_sync_fs::command, which hides the console window on Windows (#247)" },
+]

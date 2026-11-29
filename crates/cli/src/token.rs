@@ -93,9 +93,9 @@ pub fn dev_sign_in(core: &mut Core, token: Option<String>) -> bool {
 /// `gh auth token` (argument list, no shell, no console window): the token of the `gh`
 /// sign-in, or `None` when gh is missing or signed out. As v1.
 pub fn gh_token() -> Option<String> {
-    let mut cmd = std::process::Command::new("gh");
+    let mut cmd = claude_sync_fs::command("gh");
     cmd.args(["auth", "token"]);
-    let out = claude_sync_fs::quiet(&mut cmd).output().ok()?;
+    let out = cmd.output().ok()?;
     let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !t.is_empty()).then_some(t)
 }

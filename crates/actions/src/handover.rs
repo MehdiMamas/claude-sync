@@ -135,7 +135,7 @@ impl Procs for SystemProcs {
     }
 
     fn restart_unit(&self) -> bool {
-        std::process::Command::new("systemctl")
+        claude_sync_fs::command("systemctl")
             .args(["--user", "restart", "claude-sync"])
             .status()
             .is_ok_and(|s| s.success())
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn sigterm_frees_the_lock_of_a_real_process() {
         let d = tempfile::tempdir().unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = claude_sync_fs::command(std::env::current_exe().unwrap())
             .args(["--exact", "handover::tests::hold_lock_child", "--nocapture"])
             .env("CLAUDE_SYNC_TEST_HOLD", d.path().join("daemon.lock"))
             .spawn()

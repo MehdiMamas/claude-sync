@@ -8,7 +8,7 @@ use claude_sync_engine::traits::Store;
 use claude_sync_fs::ssh;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 pub const MISSING: &str =
@@ -239,8 +239,7 @@ impl Core {
 
 /// `claude -p` with the prompt on stdin, no tools, one turn; `None` after 120 s.
 fn run_claude(claude: &std::path::Path, prompt: &str) -> Option<String> {
-    let mut c = Command::new(claude);
-    claude_sync_fs::quiet(&mut c);
+    let mut c = claude_sync_fs::command(claude);
     c.args([
         "-p",
         "--output-format",

@@ -186,8 +186,7 @@ pub fn start(
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
     }
     for cmd in openers(os, &file, folder, &on_path) {
-        let mut c = std::process::Command::new(&cmd[0]);
-        claude_sync_fs::quiet(&mut c);
+        let mut c = claude_sync_fs::command(&cmd[0]);
         c.args(&cmd[1..])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

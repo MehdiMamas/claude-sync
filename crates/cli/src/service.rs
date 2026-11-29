@@ -5,7 +5,6 @@
 //! hosts): crontab lines, `@reboot` plus a 5-minute check. A second `daemon` exits at once
 //! (it cannot take `daemon.lock`), so the check never starts a duplicate.
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub const UNIT: &str = "claude-sync.service";
 /// Ends every crontab line this program owns.
@@ -89,7 +88,7 @@ fn unit_path() -> Result<PathBuf, String> {
 }
 
 fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(cmd)
+    let out = claude_sync_fs::command(cmd)
         .args(args)
         .output()
         .map_err(|e| format!("cannot run {cmd}: {e}"))?;
@@ -118,9 +117,14 @@ fn crontab_decide(success: bool, stdout: &str, stderr: &str) -> Result<String, S
 }
 
 fn crontab_read() -> Result<String, String> {
-    let out = Command::new("crontab").arg("-l").output().map_err(|e| {
-        format!("cannot run crontab: {e} (install cron, or run `claude-sync-cli daemon` yourself)")
-    })?;
+    let out = claude_sync_fs::command("crontab")
+        .arg("-l")
+        .output()
+        .map_err(|e| {
+            format!(
+                "cannot run crontab: {e} (install cron, or run `claude-sync-cli daemon` yourself)"
+            )
+        })?;
     crontab_decide(
         out.status.success(),
         &String::from_utf8_lossy(&out.stdout),
@@ -130,7 +134,7 @@ fn crontab_read() -> Result<String, String> {
 
 fn crontab_write(text: &str) -> Result<(), String> {
     use std::io::Write;
-    let mut child = Command::new("crontab")
+    let mut child = claude_sync_fs::command("crontab")
         .arg("-")
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -183,7 +187,7 @@ pub fn install() -> Result<String, String> {
         Mode::Cron => {
             crontab_write(&merge_cron(&crontab_read()?, &exe))?;
             // Cron starts it within 5 minutes; start it now too.
-            let started = Command::new(&exe)
+            let started = claude_sync_fs::command(&exe)
                 .arg("daemon")
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
