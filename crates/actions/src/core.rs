@@ -471,24 +471,33 @@ impl Core {
 
     /// Ask GitHub for the invitations now (a one-shot command's `groups` and `join`).
     pub fn load_invitations(&mut self) {
-        if let Ok(list) =
-            claude_sync_github::with_caller("invitations", || self.client.invitations())
-        {
-            self.invitations = list
-                .into_iter()
-                .filter_map(|i| {
-                    Some(InvitationView {
-                        id: i.id,
-                        repo: i.repository?.full_name,
-                        inviter: i.inviter.map(|o| o.login).unwrap_or_default(),
-                        created_at: i
-                            .created_at
-                            .and_then(|t| chrono::DateTime::parse_from_rfc3339(&t).ok())
-                            .map(|t| t.timestamp()),
-                    })
+        let Ok(list) = claude_sync_github::with_caller("invitations", || {
+            let mut kept = vec![];
+            for i in self.client.invitations()? {
+                if let Some(r) = &i.repository {
+                    if self.is_group_invite(r)? {
+                        kept.push(i);
+                    }
+                }
+            }
+            Ok::<_, claude_sync_github::Error>(kept)
+        }) else {
+            return; // keep the last list: a failed topics read must not drop or re-announce one
+        };
+        self.invitations = list
+            .into_iter()
+            .filter_map(|i| {
+                Some(InvitationView {
+                    id: i.id,
+                    repo: i.repository?.full_name,
+                    inviter: i.inviter.map(|o| o.login).unwrap_or_default(),
+                    created_at: i
+                        .created_at
+                        .and_then(|t| chrono::DateTime::parse_from_rfc3339(&t).ok())
+                        .map(|t| t.timestamp()),
                 })
-                .collect();
-        }
+            })
+            .collect();
     }
 
     /// v1 `check_invitations`: one notification for each invitation not seen since start.

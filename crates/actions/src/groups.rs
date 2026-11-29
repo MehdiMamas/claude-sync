@@ -4,6 +4,9 @@ use crate::core::Core;
 use crate::error::{Error, Result};
 use crate::model::{DiscoverView, Event};
 use crate::msg;
+
+/// v1 `DEFAULT_REPO`: the repo name a new group gets.
+const DEFAULT_REPO: &str = "claude-sync-data";
 use claude_sync_engine::formats::group::{GroupFile, FILE, TOPIC};
 use claude_sync_engine::formats::Doc;
 use claude_sync_engine::traits::{Remote, Store};
@@ -197,10 +200,40 @@ impl Core {
         })
     }
 
+    /// v1: only invitations to claude-sync groups are shown. An invitee usually cannot read a
+    /// private repo's topics before accepting; then the default group repo name decides.
+    pub(crate) fn is_group_invite(
+        &self,
+        r: &claude_sync_github::api::Repo,
+    ) -> std::result::Result<bool, claude_sync_github::Error> {
+        if let Some(t) = &r.topics {
+            return Ok(t.iter().any(|x| x == TOPIC));
+        }
+        let Some((o, n)) = r.full_name.split_once('/') else {
+            return Ok(false);
+        };
+        match self.client.topics(o, n) {
+            Ok(t) => Ok(t.iter().any(|x| x == TOPIC)),
+            Err(e) if matches!(e.status(), Some(403 | 404)) => Ok(r.name == DEFAULT_REPO),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// v1: accepting also joins the group on this device.
     pub(crate) fn accept_invitation(&mut self, id: u64) -> Result<Event> {
+        let repo = self
+            .invitations
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| i.repo.clone())
+            .ok_or_else(|| Error::new(format!("No pending invitation {id}.")))?;
         self.client.accept_invitation(id)?;
         self.invitations.retain(|i| i.id != id);
-        Ok(Event::Done)
+        self.join(&repo).map_err(|e| {
+            Error::new(format!(
+                "{e} The invitation was accepted; join {repo} again from Join a group."
+            ))
+        })
     }
 
     pub(crate) fn add_member(&mut self, repo: &str, login: &str) -> Result<Event> {
