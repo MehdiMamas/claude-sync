@@ -212,6 +212,15 @@ impl Core {
         std::fs::create_dir_all(&home.state)?;
         let db = Db::open(&home.state.join("claude-sync.db"))?;
         let client = Client::new(env.cfg.clone())?;
+        // A refresh rotates the refresh token: unsaved, the next start (or the CLI) holds a dead one.
+        let saved = env.secrets.clone();
+        client.on_tokens(move |t| {
+            if let Ok(Some((login, _))) = claude_sync_github::secrets::load(&saved) {
+                if let Err(e) = claude_sync_github::secrets::save(&saved, &login, t) {
+                    tracing::warn!("could not save the renewed sign-in: {e}");
+                }
+            }
+        });
         let mut c = Core {
             env,
             home,
@@ -460,7 +469,6 @@ impl Core {
         if due.sync {
             let _ = self.sync_now();
         }
-        self.refresh_session();
         self.note_expired();
         if self.now() - self.last_flush >= 60 {
             self.last_flush = self.now();
@@ -559,23 +567,6 @@ impl Core {
                 let _ = self
                     .db
                     .add_notification("rename", &t, Some(&r.full_name), self.now());
-            }
-        }
-    }
-
-    /// App mode: refresh tokens that are due.
-    fn refresh_session(&mut self) {
-        if let (Some(l), Ok(Some((_, t)))) = (
-            self.login.clone(),
-            claude_sync_github::secrets::load(&self.env.secrets),
-        ) {
-            if t.refresh_due(self.now()) {
-                if let Some(rt) = &t.refresh_token {
-                    if let Ok(n) = claude_sync_github::device::refresh(&self.client, rt) {
-                        let _ = claude_sync_github::secrets::save(&self.env.secrets, &l, &n);
-                        self.client.set_tokens(n);
-                    }
-                }
             }
         }
     }
