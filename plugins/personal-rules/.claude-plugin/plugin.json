@@ -1,0 +1,7 @@
+{
+  "name": "personal-rules",
+  "description": "Loads the user's own project-scoped rules (synced between their PCs by claude-sync) at session start, and a personal-rule skill to add, change or remove them.",
+  "author": {
+    "name": "MehdiMamas"
+  }
+}
