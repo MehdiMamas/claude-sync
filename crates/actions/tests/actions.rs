@@ -4830,3 +4830,47 @@ async fn the_review_state_is_saved_only_after_the_copy_is_written() {
             .is_none_or(|b| b.is_empty())
     );
 }
+
+/// A renewed sign-in is saved, so it is refreshed once (GitHub refuses a used refresh token,
+/// and the next start would be signed out) and the tick does not refresh again every second.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renewed_sign_in_is_saved_and_refreshed_once() {
+    let t = T::new().await;
+    t.mock("GET", "/user", 200, json!({"login": "ann", "id": 1}))
+        .await;
+    t.mock("GET", "/user/repository_invitations", 200, json!([]))
+        .await;
+    t.mock(
+        "POST",
+        "/login/oauth/access_token",
+        200,
+        json!({"access_token": "tok2", "refresh_token": "r2", "expires_in": 28800, "refresh_token_expires_in": 15897600}),
+    )
+    .await;
+    let now = t.clock.load(Ordering::SeqCst);
+    let old = claude_sync_github::Tokens {
+        access_token: "tok".into(),
+        refresh_token: Some("r1".into()),
+        expires_at: Some(now + 3600),
+        refresh_token_expires_at: Some(now + 15_000_000),
+    };
+    t.secrets.set("ann", &old.to_secret()).unwrap();
+    t.secrets.set("@current", "ann").unwrap();
+    let h = spawn(t.env("cid"), Duration::from_millis(20))
+        .await
+        .unwrap();
+    t.clock.fetch_add(3600, Ordering::SeqCst);
+    h.send(Command::WindowOpened).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let posts = t
+        .server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == "/login/oauth/access_token")
+        .count();
+    assert_eq!(posts, 1);
+    let saved = claude_sync_github::Tokens::from_secret(&t.secrets.get("ann").unwrap().unwrap());
+    assert_eq!(saved.refresh_token.as_deref(), Some("r2"));
+}
