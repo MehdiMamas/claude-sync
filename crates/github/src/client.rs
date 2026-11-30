@@ -83,6 +83,8 @@ struct Inner {
     cfg: Config,
     tokens: Mutex<Option<Tokens>>,
     on_tokens: Mutex<Option<OnTokens>>,
+    /// One refresh at a time: GitHub refuses a refresh token used twice.
+    renewing: Mutex<()>,
     expired: AtomicBool,
     cache: Mutex<HashMap<String, (String, Vec<u8>)>>,
     limits: Mutex<HashMap<Resource, i64>>,
@@ -146,6 +148,7 @@ impl Client {
             cfg,
             tokens: Mutex::new(None),
             on_tokens: Mutex::new(None),
+            renewing: Mutex::new(()),
             expired: AtomicBool::new(false),
             cache: Mutex::default(),
             limits: Mutex::default(),
@@ -280,7 +283,7 @@ impl Client {
             if raw.status == 401 && !token.is_empty() {
                 if !renewed {
                     renewed = true;
-                    if let Some(t) = self.renew()? {
+                    if let Some(t) = self.renew(&token)? {
                         token = t;
                         continue;
                     }
@@ -296,12 +299,12 @@ impl Client {
         if self.is_expired() {
             return Err(Error::SignInExpired);
         }
-        let due = match &*lock(&self.0.tokens) {
+        let (due, used) = match &*lock(&self.0.tokens) {
             None => return Err(Error::NotSignedIn),
-            Some(t) => t.refresh_due(now()),
+            Some(t) => (t.refresh_due(now()), t.access_token.clone()),
         };
         if due {
-            if let Some(t) = self.renew()? {
+            if let Some(t) = self.renew(&used)? {
                 return Ok(t);
             }
         }
@@ -312,11 +315,14 @@ impl Client {
     }
 
     /// Exchange the refresh token (GitHub App mode); `None` when there is none.
-    fn renew(&self) -> Result<Option<String>> {
-        let Some(refresh) = lock(&self.0.tokens)
-            .as_ref()
-            .and_then(|t| t.refresh_token.clone())
-        else {
+    /// `used` is the access token the caller found stale: if another thread renewed it
+    /// meanwhile, its new token is returned instead of spending the refresh token again.
+    fn renew(&self, used: &str) -> Result<Option<String>> {
+        let _one = lock(&self.0.renewing);
+        let Some(refresh) = (match &*lock(&self.0.tokens) {
+            Some(t) if t.access_token != used => return Ok(Some(t.access_token.clone())),
+            t => t.as_ref().and_then(|t| t.refresh_token.clone()),
+        }) else {
             return Ok(None);
         };
         match crate::device::refresh(self, &refresh) {

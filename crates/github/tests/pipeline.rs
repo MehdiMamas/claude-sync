@@ -432,6 +432,29 @@ fn a_token_near_expiry_is_refreshed_first_and_handed_to_the_store() {
     assert_eq!(*saved.lock().unwrap(), ["tok"]);
 }
 
+/// GitHub refuses a refresh token used twice, so threads that find the token due together
+/// refresh once and share the result.
+#[test]
+fn threads_due_together_refresh_once() {
+    let s = Srv::new();
+    refresh_mock(&s);
+    s.mount(
+        Mock::given(path("/user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"login": "o", "id": 1}))),
+    );
+    let (c, saved) = refreshing(&s, "old", now() + 60);
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            let c = c.clone();
+            std::thread::spawn(move || c.user().map(|u| u.login))
+        })
+        .collect();
+    for t in threads {
+        assert_eq!(t.join().unwrap().unwrap(), "o");
+    }
+    assert_eq!(*saved.lock().unwrap(), ["tok"]);
+}
+
 #[test]
 fn a_401_renews_once_and_retries() {
     let s = Srv::new();
