@@ -13,6 +13,8 @@ You need Rust (stable), Node 22 or later, and pnpm. The [README](README.md#build
 
 ## Checks
 
+New functionality must come with automated tests in the test suite, and a bug fix comes with a test that fails before the fix.
+
 Run every check before you open a pull request:
 
 ```
