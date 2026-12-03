@@ -2587,44 +2587,77 @@ mod personal {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn an_outage_never_swaps_an_old_name_repo_for_a_new_empty_one() {
-        let git = new_git();
-        {
-            let mut g = git.lock().unwrap();
-            g.legacy = true;
-            g.exists = true;
-            g.private = true;
-            g.down = 100;
-            g.put(
-                "claude-sync-personal.json",
-                "{\"format\":1,\"new_devices_join\":true}",
+    async fn turning_on_during_a_blip_never_makes_a_new_repo_beside_the_old_one() {
+        // GitHub fails the first lookups (the client retries a 500 up to 3 times), then recovers
+        // while turning on is still running
+        for down in [3, 4, 5, 6] {
+            let git = new_git();
+            {
+                let mut g = git.lock().unwrap();
+                g.legacy = true;
+                g.exists = true;
+                g.private = true;
+                g.put(
+                    "claude-sync-personal.json",
+                    "{\"format\":1,\"new_devices_join\":true}",
+                );
+                g.put("CLAUDE.md", "# Mine\n");
+            }
+            let a = device("laptop", &git).await;
+            git.lock().unwrap().down = down;
+            // an error is fine here (GitHub was down); a second repo is not
+            let _ = a.h.send(Command::PersonalOn).await;
+            let reqs = a.t.server.received_requests().await.unwrap();
+            assert!(
+                !reqs.iter().any(|r| r.url.path() == "/user/repos"),
+                "down={down}: a new repo was created"
             );
-            g.put("CLAUDE.md", "# Mine\n");
+            assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# Mine\n");
         }
-        let b = device("desktop", &git).await;
-        b.sync().await;
-        // GitHub back: the old repo is found and used, its data intact
-        git.lock().unwrap().down = 0;
-        b.sync().await;
-        let p = b.personal().await;
-        assert!(p.on && p.error.is_none(), "{p:?}");
-        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# Mine\n");
-        // no new repo was made, and the last pass talked to the old one
-        let reqs = b.t.server.received_requests().await.unwrap();
-        assert!(
-            !reqs.iter().any(|r| r.url.path() == "/user/repos"),
-            "a new repo was created"
-        );
-        let last = reqs
-            .iter()
-            .rev()
-            .find(|r| r.url.path().contains("sync-personal"))
-            .unwrap();
-        assert!(
-            last.url.path().contains("claude-sync-personal"),
-            "{}",
-            last.url
-        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_outage_never_swaps_an_old_name_repo_for_a_new_empty_one() {
+        // down = 1..3: GitHub fails the first lookups and recovers within the same pass
+        for down in [1, 2, 3, 100] {
+            let git = new_git();
+            {
+                let mut g = git.lock().unwrap();
+                g.legacy = true;
+                g.exists = true;
+                g.private = true;
+                g.down = down;
+                g.put(
+                    "claude-sync-personal.json",
+                    "{\"format\":1,\"new_devices_join\":true}",
+                );
+                g.put("CLAUDE.md", "# Mine\n");
+            }
+            let b = device("desktop", &git).await;
+            b.sync().await;
+            // GitHub back: the old repo is found and used, its data intact
+            git.lock().unwrap().down = 0;
+            b.sync().await;
+            let p = b.personal().await;
+            assert!(p.on && p.error.is_none(), "{p:?}");
+            assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# Mine\n");
+            // no new repo was made, and the last pass talked to the old one
+            let reqs = b.t.server.received_requests().await.unwrap();
+            assert!(
+                !reqs.iter().any(|r| r.url.path() == "/user/repos"),
+                "down={down}: a new repo was created"
+            );
+            let last = reqs
+                .iter()
+                .rev()
+                .find(|r| r.url.path().contains("sync-personal"))
+                .unwrap();
+            assert!(
+                last.url.path().contains("claude-sync-personal"),
+                "down={down}: {}",
+                last.url
+            );
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

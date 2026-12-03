@@ -126,36 +126,29 @@ impl Core {
     /// Looks the personal repo's name up: the new one when it exists (GitHub also serves a
     /// renamed repo under its old name), else the old one when only that exists, else the new
     /// one to create. Kept once known; not kept after an error. Calls GitHub, so only the paths that talk to GitHub use it.
-    fn repo_name(&self) -> &'static str {
+    fn repo_name(&self) -> Result<&'static str> {
         if let Some(n) = self.personal_repo.lock().ok().and_then(|c| *c) {
-            return n;
+            return Ok(n);
         }
-        // Only a definite answer is kept: an error (offline, 5xx, rate limit) is never read as
-        // "missing", or a legacy user could get a fresh empty repo beside their old one.
+        // Only a definite 404 means "missing": any other error (offline, 5xx, rate limit) stops the
+        // caller, or a legacy user could get a fresh empty repo beside their old one.
         let found = |me: &str, r: &str| match self.client.repo(me, r) {
-            Ok(_) => Some(true),
-            Err(e) if e.status() == Some(404) => Some(false),
-            Err(_) => None,
+            Ok(_) => Ok(true),
+            Err(e) if e.status() == Some(404) => Ok(false),
+            Err(e) => Err(e),
         };
-        let name = match self.me() {
-            Ok(me) => match found(&me, REPO) {
-                Some(true) => Some(REPO),
-                Some(false) => match found(&me, OLD_REPO) {
-                    Some(true) => Some(OLD_REPO),
-                    Some(false) => Some(REPO),
-                    None => None,
-                },
-                None => None,
-            },
-            Err(_) => None,
-        };
-        let Some(name) = name else {
-            return REPO;
+        let me = self.me()?;
+        let name = if found(&me, REPO)? {
+            REPO
+        } else if found(&me, OLD_REPO)? {
+            OLD_REPO
+        } else {
+            REPO
         };
         if let Ok(mut c) = self.personal_repo.lock() {
             *c = Some(name);
         }
-        name
+        Ok(name)
     }
 
     /// The name for display and ids: the last lookup, the new name before any.
@@ -177,7 +170,7 @@ impl Core {
         Ok(GithubRemote::new(
             self.client.clone(),
             &self.me()?,
-            self.repo_name(),
+            self.repo_name()?,
             "main",
         ))
     }
@@ -199,7 +192,7 @@ impl Core {
     /// The repo as it stands: `None` when there is none or it has no commit yet.
     fn read_repo(&self) -> Result<Option<(bool, claude_sync_engine::plan::FileSet, String)>> {
         let me = self.me()?;
-        let name = self.repo_name();
+        let name = self.repo_name()?;
         let repo = match self.client.repo(&me, name) {
             Ok(r) => r,
             Err(e) if gh_missing(&e) => return Ok(None),
@@ -474,7 +467,7 @@ impl Core {
             return None;
         }
         let id = self.me_repo().ok()?;
-        match self.client.repo(&self.me().ok()?, self.repo_name()) {
+        match self.client.repo(&self.me().ok()?, self.repo_name().ok()?) {
             Ok(r) if !r.private => {
                 let text = msg::public_repo(&id);
                 if st.error.as_deref() != Some(&text) {
