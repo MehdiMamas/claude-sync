@@ -14,7 +14,7 @@
     4. Builds the NSIS installer with its updater signature (pnpm -C app tauri build).
     5. Stages the assets under dist/release/<version>/ with the names the relay expects
        (relay/lib/assets.ts) and verifies the signature against tauri.conf.json.
-    6. With -Publish: creates the draft release v<version> on MehdiMamas/claude-sync
+    6. With -Publish: creates the draft release v<version> on MehdiMamas/agent-sync
        (or uploads to it with --clobber when the draft exists). Never a published release.
 
   Modes:
@@ -44,7 +44,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Repo = 'MehdiMamas/claude-sync'
+$Repo = 'MehdiMamas/agent-sync'
 $KeyFile = Join-Path $HOME '.claude-sync-keys\updater.key'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root

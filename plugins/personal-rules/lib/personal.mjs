@@ -12,7 +12,15 @@ export const INJECT_MAX = 48 * KIB // most that is put into one session's contex
 export const FULL_MAX = 8 * KIB // a rules source bigger than this is injected as a head plus a pointer to the file
 export const HEAD_MAX = 2 * KIB
 
-export const personalDir = (env = process.env) => env.CLAUDE_SYNC_PERSONAL_DIR || join(homedir(), '.claude', 'personal-state')
+// The git clone: <login>/agent-sync-personal (rules under personal-rules/) or the old <login>/claude-personal-rules (rules at the root).
+export const cloneDir = (env = process.env) => env.CLAUDE_SYNC_PERSONAL_DIR || join(homedir(), '.claude', 'personal-state')
+// Where projects/, owners/ and memory/ live: personal-rules/ inside the clone when it exists, else the clone root.
+export const personalDir = (env = process.env) => {
+  const c = cloneDir(env)
+  const sub = join(c, 'personal-rules')
+
+  return existsSync(sub) ? sub : c
+}
 export const cacheFile = (env = process.env) => join(env.CLAUDE_PERSONAL_RULES_CACHE_DIR || join(homedir(), '.claude', 'personal-rules'), 'ids.json')
 
 // git@github.com:o/n.git, https://github.com/o/n(.git), ssh://git@github.com/o/n.git

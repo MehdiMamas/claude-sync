@@ -170,7 +170,7 @@ fn pump(app: AppHandle, h: Handle) {
                 let _ = app.emit("snapshot", &s);
                 for n in s.notifications.iter().filter(|n| Some(n.id) > seen) {
                     if !n.read && s.desktop_notifications {
-                        desktop(&app, "claude-sync", &n.text);
+                        desktop(&app, "Agent Sync", &n.text);
                     }
                 }
                 seen = seen.max(s.notifications.iter().map(|n| n.id).max());

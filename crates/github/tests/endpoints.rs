@@ -240,7 +240,7 @@ fn row07_create_repo_refuses_public_and_reports_422() {
     let e = s.client().create_repo("x", "d").unwrap_err();
     assert_eq!(
         e.to_string(),
-        "repo o/x is public; claude-sync only uses private repos"
+        "repo o/x is public; Agent Sync only uses private repos"
     );
     let s = Srv::new();
     s.once("POST", "/user/repos", 422, json!({"message": "Repository creation failed.",
@@ -599,7 +599,7 @@ fn row18_release_page_is_a_link_for_the_browser() {
     );
     assert!(claude_sync_github::Config::github()
         .releases
-        .ends_with("/MehdiMamas/claude-sync/releases"));
+        .ends_with("/MehdiMamas/agent-sync/releases"));
     assert!(s.requests().is_empty());
 }
 

@@ -1,7 +1,7 @@
 //! User-facing texts that must stay as v1 had them (v1-MsgGroups, v1-MsgSignInSettings,
 //! v1-MsgGithubHelper, v1-EngGroupLifecycle). The window shows these as they are.
 
-pub const NO_CLIENT_ID: &str = "This copy of claude-sync was built without a GitHub client ID, so it cannot sign in. Install an official build, or rebuild with the client ID set.";
+pub const NO_CLIENT_ID: &str = "This copy of Agent Sync was built without a GitHub client ID, so it cannot sign in. Install an official build, or rebuild with the client ID set.";
 pub const NO_APP: &str = "This build has no GitHub App.";
 pub const SESSION_EXPIRED: &str = "Your GitHub sign-in expired. Sign in again.";
 pub const PLUGINS_WARNING: &str =
@@ -20,10 +20,10 @@ pub fn session_expired_for(login: &str) -> String {
     format!("GitHub no longer accepts the sign-in of {login}, so syncing stopped. Sign in again to pick up where you left off; your groups and files on this computer are kept.")
 }
 pub fn public_repo(repo: &str) -> String {
-    format!("repo {repo} is public; claude-sync only uses private repos")
+    format!("repo {repo} is public; Agent Sync only uses private repos")
 }
 pub fn not_a_group(id: &str) -> String {
-    format!("{id} is not a claude-sync group (no claude-sync.json)")
+    format!("{id} is not an Agent Sync group (no claude-sync.json)")
 }
 pub fn host_only(host: &str, group: &str) -> String {
     format!("Only {host} can change {group}. Your change stays on this machine; ask {host}, or propose it as a pull request.")
@@ -101,7 +101,7 @@ pub fn not_an_edit(path: &str) -> String {
 pub const PERSONAL_JOINED: &str =
     "Personal memory from your other devices is on. Turn off in Settings.";
 pub const PERSONAL_OFFER: &str =
-    "Your other devices share personal memory. Open claude-sync to turn it on here too.";
+    "Your other devices share personal memory. Open Agent Sync to turn it on here too.";
 pub const PERSONAL_OFF_ELSEWHERE: &str =
     "Personal memory was turned off on another device, so it is off here too.";
 pub const CANT_REMOVE_SELF: &str =
@@ -110,13 +110,13 @@ pub fn cant_reach(repo: &str, e: &str) -> String {
     format!("can't reach {repo}: {e}; turn personal memory off and on to start it again")
 }
 pub fn not_personal(repo: &str) -> String {
-    format!("{repo} exists but is not a claude-sync personal memory repo; rename or delete it on GitHub")
+    format!("{repo} exists but is not an Agent Sync personal memory repo; rename or delete it on GitHub")
 }
 pub fn personal_mod(repo: &str) -> String {
     format!("{repo} is used by the personal-rules mod, not by personal memory. Personal memory can't start until that mod moves to its own repo (an update is on the way).")
 }
 pub fn personal_foreign(repo: &str) -> String {
-    format!("{repo} already exists on GitHub and wasn't made by claude-sync, so personal memory won't use it. Rename or delete that repo on GitHub, then turn this on again.")
+    format!("{repo} already exists on GitHub and wasn't made by Agent Sync, so personal memory won't use it. Rename or delete that repo on GitHub, then turn this on again.")
 }
 
 pub fn own_proposal() -> &'static str {
@@ -129,7 +129,7 @@ pub fn not_open(n: u64) -> String {
     format!("proposal #{n} is not open")
 }
 pub fn declined_note(login: &str) -> String {
-    format!("Declined by {login} in claude-sync.")
+    format!("Declined by {login} in Agent Sync.")
 }
 pub fn no_push(group: &str, host: &str) -> String {
     format!("You can't push to {group}: your GitHub account can read it but not write to it. Ask its host ({host}) for write access.")
@@ -162,14 +162,14 @@ pub const FEEDBACK_SIGN_IN: &str = "sign in to send feedback";
 pub const SHOT_TOO_LARGE: &str = "screenshot is larger than 3 MB";
 pub const SHOT_BAD: &str = "only PNG and JPEG images can be attached";
 
-pub const TEST_NOTIFICATION: &str = "Notifications from claude-sync show up like this.";
+pub const TEST_NOTIFICATION: &str = "Notifications from Agent Sync show up like this.";
 
 /// v1 title of the notification for an edit made by hand to a shared file.
 pub const LOCAL_EDIT_TITLE: &str = "Local change to a shared file";
 
 /// v1 notification for a new invitation to a group.
 pub fn invitation_note(inviter: &str, repo: &str) -> String {
-    format!("Invitation to a claude-sync group: {inviter} invited you to {repo}. Open claude-sync to accept.")
+    format!("Invitation to an Agent Sync group: {inviter} invited you to {repo}. Open Agent Sync to accept.")
 }
 
 /// v1 text of the reload hint (notification and banner).
@@ -178,7 +178,7 @@ pub const PLUGINS_CHANGED: &str =
 
 /// v1 text of the desktop notification when an update has downloaded.
 pub fn update_ready(version: &str) -> String {
-    format!("claude-sync {version} is ready. It installs at the next quiet moment.")
+    format!("Agent Sync {version} is ready. It installs at the next quiet moment.")
 }
 
 /// v1 text when a device name is refused.

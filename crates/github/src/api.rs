@@ -312,7 +312,7 @@ impl Client {
             .json()?;
         if !repo.private {
             return Err(Error::Invalid(format!(
-                "repo {} is public; claude-sync only uses private repos",
+                "repo {} is public; Agent Sync only uses private repos",
                 repo.full_name
             )));
         }

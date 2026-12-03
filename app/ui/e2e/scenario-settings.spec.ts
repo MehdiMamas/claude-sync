@@ -87,7 +87,7 @@ test("update: after the restart the window says what carried over", async ({ pag
   await expect(page.getByText("Version 2.0.1 · up to date")).toBeVisible();
   await page.getByRole("button", { name: "What changed" }).click();
   expect(await fake(page).opened()).toEqual([
-    "https://github.com/MehdiMamas/claude-sync/releases/latest",
+    "https://github.com/MehdiMamas/agent-sync/releases/latest",
   ]);
 });
 
@@ -174,7 +174,7 @@ test("notifications: Test adds a notice and says nothing when the system allows 
     location.hash = "#/notifications";
   });
   await expect(page.getByText("Test notification")).toBeVisible();
-  await expect(page.getByText("Notifications from claude-sync show up like this.")).toBeVisible();
+  await expect(page.getByText("Notifications from Agent Sync show up like this.")).toBeVisible();
 });
 
 test("notifications: switch, and Test says when the system blocks them", async ({ page }) => {
@@ -185,7 +185,7 @@ test("notifications: switch, and Test says when the system blocks them", async (
   await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
   await page.getByRole("button", { name: "Test" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: "blocks notifications from claude-sync" }),
+    page.getByRole("status").filter({ hasText: "blocks notifications from Agent Sync" }),
   ).toBeVisible();
 });
 

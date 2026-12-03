@@ -43,7 +43,7 @@ test("tray menu lists the items of Parity row 56, Quit ends", async ({ page }) =
   await expect(page.getByText("Synced 2 min ago")).toBeVisible();
   await page.getByRole("link", { name: "Quit" }).click();
   await expect(
-    page.getByText("claude-sync has quit. Nothing syncs until it starts again."),
+    page.getByText("Agent Sync has quit. Nothing syncs until it starts again."),
   ).toBeVisible();
 });
 

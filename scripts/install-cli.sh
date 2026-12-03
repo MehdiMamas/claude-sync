@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Install the headless claude-sync-cli into ~/.local/bin (no sudo).
-# Usage: curl -fsSL https://raw.githubusercontent.com/MehdiMamas/claude-sync/main/scripts/install-cli.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/MehdiMamas/agent-sync/main/scripts/install-cli.sh | bash
 # Optional: VERSION=0.1.22 to pin a release, BIN_DIR=... to change the folder.
 set -euo pipefail
 
-repo="MehdiMamas/claude-sync"
+repo="MehdiMamas/agent-sync"
 bin_dir="${BIN_DIR:-$HOME/.local/bin}"
 
 case "$(uname -s)-$(uname -m)" in

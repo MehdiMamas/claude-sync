@@ -2,7 +2,7 @@
 
 The design is in [architecture.md §13](architecture.md#13-updates-and-releases). This is the checklist.
 
-A release is a GitHub release `v<version>` on `MehdiMamas/claude-sync` with these assets (names from `relay/lib/assets.ts`). `.github/workflows/release.yml` builds all of them on GitHub-hosted runners:
+A release is a GitHub release `v<version>` on `MehdiMamas/agent-sync` with these assets (names from `relay/lib/assets.ts`). `.github/workflows/release.yml` builds all of them on GitHub-hosted runners:
 
 | Asset | Runner |
 |---|---|
@@ -21,7 +21,7 @@ The workflow only ever creates or updates a **pre-release**. GitHub's `releases/
 
 ## Once
 
-All of this is in place on `MehdiMamas/claude-sync`. The list is here for a new key or a fork.
+All of this is in place on `MehdiMamas/agent-sync`. The list is here for a new key or a fork.
 
 - Updater key pair: `~/.claude-sync-keys/updater.key` on the maintainer's machine (private, empty password, never in the repo) and its public key in `app/src-tauri/tauri.conf.json` (key id `54B66BE5E3412649`).
 - Environment `release` (Settings → Environments) with the maintainer as required reviewer. Every build job of `release.yml` waits for that approval.
@@ -50,7 +50,7 @@ git switch -c release-0.2.0 origin/main
 node scripts/bump-version.mjs 0.2.0
 git commit -am "release: v0.2.0"
 git push -u origin release-0.2.0
-gh pr create --repo MehdiMamas/claude-sync --title "release: v0.2.0" --body "<notes>"
+gh pr create --repo MehdiMamas/agent-sync --title "release: v0.2.0" --body "<notes>"
 ```
 
 `bump-version.mjs` sets the version in `Cargo.toml` (`[workspace.package]`, used by every crate and the app), `Cargo.lock`, `app/package.json` and `app/ui/package.json` (`tauri.conf.json` has no version of its own). It refuses a version that is not greater than the current one. `node scripts/bump-version.mjs --check 0.2.0` checks every place, and `--print` prints the version.
@@ -64,7 +64,7 @@ git switch main
 git pull --ff-only
 git tag v0.2.0
 git push origin v0.2.0
-gh run watch --repo MehdiMamas/claude-sync
+gh run watch --repo MehdiMamas/agent-sync
 ```
 
 The tag starts `release.yml`:
@@ -73,13 +73,13 @@ The tag starts `release.yml`:
 2. `build (windows)` and `build (macos)` wait for your approval (environment `release`): approve them in the run page or with `gh run view --web`. They build without caches, check each updater `.sig` against the public key in `tauri.conf.json` (`scripts/verify-updater-sig.mjs`), and on macOS check `codesign`, the stapled notarization ticket and Gatekeeper (`spctl`) when signed.
 3. `release` writes `latest.json`, then creates the pre-release `v0.2.0` with every asset (release notes from `docs/release-notes/<version>.md` when that file exists, else generated from the merged PRs), or replaces the assets of an existing pre-release (`--clobber`). It refuses to touch a release already marked latest. The run summary lists the SHA-256 of every asset.
 
-To rebuild (a flaky runner, a new secret): rerun the failed jobs, or `gh workflow run release.yml --repo MehdiMamas/claude-sync -f version=0.2.0`. A manual run builds the commit of the tag `v0.2.0` if it exists, else the branch you run it on.
+To rebuild (a flaky runner, a new secret): rerun the failed jobs, or `gh workflow run release.yml --repo MehdiMamas/agent-sync -f version=0.2.0`. A manual run builds the commit of the tag `v0.2.0` if it exists, else the branch you run it on.
 
 ## 3. Check and publish
 
 1. Open the pre-release on GitHub: every asset of the table above, edit the notes. The 2.0.0 notes carry the server line: after `claude-sync-cli update`, run `systemctl --user restart claude-sync`.
 2. Try it: the installer on Windows, the `.dmg` on the Mac, the AppImage on Linux. It starts, signs in, syncs. A v1 install updates through the relay only once the release is latest, so try that update last.
-3. Mark it latest (GitHub → Releases → Edit → Set as the latest release and untick pre-release, or `gh release edit v0.2.0 --repo MehdiMamas/claude-sync --prerelease=false --latest`). To stop new updates, untick latest again.
+3. Mark it latest (GitHub → Releases → Edit → Set as the latest release and untick pre-release, or `gh release edit v0.2.0 --repo MehdiMamas/agent-sync --prerelease=false --latest`). To stop new updates, untick latest again.
 
 Within 6 hours every running v2 app finds the update from `latest.json`, downloads it in the background, checks the minisign signature and installs it when idle, on **Restart to update** or on Quit. v1 apps and `claude-sync-cli` find it through the relay (`/api/update`, unchanged), and aarch64 Linux gets the CLI archive from the relay.
 

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="96" height="96" alt="claude-sync logo">
+  <img src="docs/images/icon.png" width="96" height="96" alt="Agent Sync logo">
 </p>
 
-<h1 align="center">claude-sync</h1>
+<h1 align="center">Agent Sync</h1>
 
 <p align="center">
   Share a Claude Code setup with a group of friends, through one private GitHub repo.<br>
@@ -10,22 +10,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MehdiMamas/claude-sync/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MehdiMamas/claude-sync/ci.yml?branch=main&label=CI" alt="CI"></a>
-  <a href="https://github.com/MehdiMamas/claude-sync/releases/latest"><img src="https://img.shields.io/github/v/release/MehdiMamas/claude-sync" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/MehdiMamas/claude-sync" alt="License: MIT"></a>
-  <a href="https://github.com/MehdiMamas/claude-sync/releases"><img src="https://img.shields.io/github/downloads/MehdiMamas/claude-sync/total" alt="Downloads"></a>
+  <a href="https://github.com/MehdiMamas/agent-sync/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MehdiMamas/agent-sync/ci.yml?branch=main&label=CI" alt="CI"></a>
+  <a href="https://github.com/MehdiMamas/agent-sync/releases/latest"><img src="https://img.shields.io/github/v/release/MehdiMamas/agent-sync" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/MehdiMamas/agent-sync" alt="License: MIT"></a>
+  <a href="https://github.com/MehdiMamas/agent-sync/releases"><img src="https://img.shields.io/github/downloads/MehdiMamas/agent-sync/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(beta)-blue" alt="Platforms: Windows, macOS, Linux (beta)">
-  <a href="https://scorecard.dev/viewer/?uri=github.com/MehdiMamas/claude-sync"><img src="https://api.scorecard.dev/projects/github.com/MehdiMamas/claude-sync/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/MehdiMamas/agent-sync"><img src="https://api.scorecard.dev/projects/github.com/MehdiMamas/agent-sync/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/17254"><img src="https://www.bestpractices.dev/projects/17254/badge" alt="OpenSSF Best Practices"></a>
-  <a href="https://codecov.io/gh/MehdiMamas/claude-sync"><img src="https://codecov.io/gh/MehdiMamas/claude-sync/graph/badge.svg" alt="codecov"></a>
-  <a href="https://github.com/MehdiMamas/claude-sync/actions/workflows/reuse.yml"><img src="https://github.com/MehdiMamas/claude-sync/actions/workflows/reuse.yml/badge.svg" alt="REUSE"></a>
+  <a href="https://codecov.io/gh/MehdiMamas/agent-sync"><img src="https://codecov.io/gh/MehdiMamas/agent-sync/graph/badge.svg" alt="codecov"></a>
+  <a href="https://github.com/MehdiMamas/agent-sync/actions/workflows/reuse.yml"><img src="https://github.com/MehdiMamas/agent-sync/actions/workflows/reuse.yml/badge.svg" alt="REUSE"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="620" alt="The claude-sync window: the list of groups, a group with two CLAUDE.md changes to review, accepting them, then Settings">
+  <img src="docs/images/demo.gif" width="620" alt="The Agent Sync window: the list of groups, a group with two CLAUDE.md changes to review, accepting them, then Settings">
 </p>
 
-claude-sync is a small desktop app that shares a Claude Code setup with a group of friends. The group shares settings, `CLAUDE.md` instructions, skills, subagents, slash commands, output styles and plugin marketplaces. Everything lives in a private GitHub repo that one member of the group owns.
+Agent Sync (formerly claude-sync) is a small desktop app that shares a Claude Code setup with a group of friends. The group shares settings, `CLAUDE.md` instructions, skills, subagents, slash commands, output styles and plugin marketplaces. Everything lives in a private GitHub repo that one member of the group owns.
 
 The app sits in the tray and starts when you log in. When someone in the group changes a shared file, the change reaches everyone's machines within about a minute. When you edit a shared file yourself, the app asks whether to share the change with the group or keep it on your machine.
 
@@ -66,7 +66,7 @@ It runs on Windows and macOS. Linux (x86_64, `.deb` and `.AppImage`) is in beta:
 
 ## Install
 
-Download the latest version from the [Releases page](https://github.com/MehdiMamas/claude-sync/releases):
+Download the latest version from the [Releases page](https://github.com/MehdiMamas/agent-sync/releases):
 
 - **Windows:** `claude-sync_<version>_windows_x86_64-setup.exe`. The installer is not code-signed, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**.
 - **macOS:** `claude-sync_<version>_darwin_universal.dmg`. The app is not notarized by Apple, so macOS may refuse to open it the first time. Open it from the Applications folder with right-click, **Open**, or allow it in System Settings, Privacy & Security.
@@ -78,7 +78,7 @@ The app updates itself after that.
 The headless `claude-sync-cli` needs no display. Install it with no sudo:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/MehdiMamas/claude-sync/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MehdiMamas/agent-sync/main/scripts/install-cli.sh | bash
 claude-sync-cli login            # shows a code to enter at github.com/login/device
 claude-sync-cli join <owner/repo>
 claude-sync-cli service install  # keeps it syncing (systemd user unit, or cron)
@@ -88,10 +88,10 @@ Before the first join it backs up your `CLAUDE.md` to `~/.claude-sync/backup/` a
 
 ## Use it
 
-1. Open claude-sync and click **Sign in with GitHub**. Your browser opens GitHub; enter the code the app shows.
+1. Open Agent Sync and click **Sign in with GitHub**. Your browser opens GitHub; enter the code the app shows.
 2. To start a group, click **Create a group** and give it a name. The app creates a private repo on your GitHub account. You are the group's host. The app offers your own `CLAUDE.md` instructions as the group's starting `CLAUDE.md`: check what it shows, remove anything personal, and it takes them out of your own file so Claude does not read them twice. In a group you host, **Share my CLAUDE.md** adds them later.
 3. To invite friends, open the group and add their GitHub logins. GitHub sends each of them an invitation. Only the host adds or removes members. Members get read-only access; the app sets a rule on the repo so nobody else can change it, and if GitHub can't (a private repo on a free plan) it still only sends changes from the host's machine and tells you.
-4. To join, a friend installs claude-sync and signs in. The invitation shows under **Pending invitations**. They click **Accept** and the app sets up the group on their machine. Only the host can change a group: a member's edits stay on their machine, and they propose changes to the host as a pull request on the group repo.
+4. To join, a friend installs Agent Sync and signs in. The invitation shows under **Pending invitations**. They click **Accept** and the app sets up the group on their machine. Only the host can change a group: a member's edits stay on their machine, and they propose changes to the host as a pull request on the group repo.
 5. In several groups? **Copy to another group** on a group's page copies lines of its `CLAUDE.md` (pick whole sections or single lines, and check the preview), its skills, agents and settings to another group you host. Secrets are redacted first, and what the other group already has in another version is refused, never overwritten.
 
 The app tells you when something happens (an invitation, a conflict, an update, plugins to reload). If you miss a notification, click the bell next to the app name: every notification is kept there. You can turn desktop notifications off in **Settings**; they are still kept in the app.
@@ -132,7 +132,7 @@ A group repo can hold a `schedules.json` that asks Claude Code to run a prompt o
 ## Privacy
 
 - Your GitHub token is kept in the operating system's keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service). It is never written to files or logs.
-- Your group's files stay in the private repo on GitHub and on the members' computers. There is no claude-sync server that stores them.
+- Your group's files stay in the private repo on GitHub and on the members' computers. There is no Agent Sync server that stores them.
 - **Personal memory is only yours.** It goes to a private repo on your own GitHub account, and only your own computers read it. It never goes into a group repo, and group members are never added to it. The app refuses to use the repo if it is made public. The same secret check runs before anything is pushed, and memory files over 256 KB stay on their computer.
 - The app's update checks and the feedback form go through a small web service (the relay, in `relay/`). It uses your GitHub token to check who you are and, for feedback, to open the issue under your account. It does not save the token. If GitHub does not let your account open the issue, the app shows why; the report is never filed under anyone else's name.
 - **Explain and Summarise use your Claude Code login.** The optional helper runs the `claude` command on your computer; there is no API key. The text is checked for secrets first and only sent when you click.
@@ -164,7 +164,7 @@ The design is in [docs/architecture.md](docs/architecture.md) and releases are d
 
 ## Contributors
 
-Thanks to everyone who helps, in code, docs, testing and ideas ([emoji key](https://allcontributors.org/docs/en/emoji-key)). New here? Start with the [good first issues](https://github.com/MehdiMamas/claude-sync/labels/good%20first%20issue) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks to everyone who helps, in code, docs, testing and ideas ([emoji key](https://allcontributors.org/docs/en/emoji-key)). New here? Start with the [good first issues](https://github.com/MehdiMamas/agent-sync/labels/good%20first%20issue) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
 <!-- ALL-CONTRIBUTORS-LIST:END -->

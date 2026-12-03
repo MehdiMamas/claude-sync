@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## What it is
-claude-sync: a small Tauri desktop app (Windows, macOS, beta Linux) that shares a Claude Code setup (settings, `CLAUDE.md`, skills, agents, commands, plugin marketplaces) with a group through a private GitHub repo. See `README.md`; design in `docs/architecture.md` (keep it in step with your change). 2.0.0 is a from-scratch rewrite of 0.1.x; the old code is not in the tree.
+Agent Sync (formerly claude-sync): a small Tauri desktop app (Windows, macOS, beta Linux) that shares a Claude Code setup (settings, `CLAUDE.md`, skills, agents, commands, plugin marketplaces) with a group through a private GitHub repo. See `README.md`; design in `docs/architecture.md` (keep it in step with your change). 2.0.0 is a from-scratch rewrite of 0.1.x; the old code is not in the tree.
 
 ## Scopes
 Every setting lives in exactly one scope: group, personal or project. There are no per-device choices; choices made in the app (group off, CLAUDE.md review, jobs accepted, lines kept, joined groups and their order, pause, interval, start at login, personal sync off) are personal: the store `settings` row `choices`, synced as `state/claude-sync/choices.json` (`crates/actions/src/choices.rs`, architecture §16). Values that can't work on another machine (absolute paths, `apiKeyHelper`, secrets) are dropped automatically.

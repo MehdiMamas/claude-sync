@@ -6,7 +6,9 @@ use crate::model::{DiscoverView, Event};
 use crate::msg;
 
 /// v1 `DEFAULT_REPO`: the repo name a new group gets.
-const DEFAULT_REPO: &str = "claude-sync-data";
+const DEFAULT_REPO: &str = "agent-sync-data";
+/// The name before the rename; an invitation to it still counts as a group.
+const OLD_DEFAULT_REPO: &str = "claude-sync-data";
 use claude_sync_engine::formats::group::{GroupFile, FILE, TOPIC};
 use claude_sync_engine::formats::Doc;
 use claude_sync_engine::traits::{Remote, Store};
@@ -214,7 +216,9 @@ impl Core {
         };
         match self.client.topics(o, n) {
             Ok(t) => Ok(t.iter().any(|x| x == TOPIC)),
-            Err(e) if matches!(e.status(), Some(403 | 404)) => Ok(r.name == DEFAULT_REPO),
+            Err(e) if matches!(e.status(), Some(403 | 404)) => {
+                Ok(r.name == DEFAULT_REPO || r.name == OLD_DEFAULT_REPO)
+            }
             Err(e) => Err(e),
         }
     }

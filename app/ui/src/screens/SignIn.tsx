@@ -28,7 +28,7 @@ const Card = ({ children, toast }: { children: React.ReactNode; toast?: string }
         <div className="card" style={{ width: 420, padding: "28px 30px", textAlign: "left" }}>
           <div className="brand" style={{ padding: "0 0 14px" }}>
             <Logo />
-            claude-sync
+            Agent Sync
           </div>
           {children}
         </div>
@@ -179,7 +179,7 @@ function SignInBody(p: Props) {
         <Card>
           <Banner kind="err">You chose Cancel on GitHub. Nothing was stored.</Banner>
           <h1>Sign in again?</h1>
-          <p className="sub">claude-sync needs the repo scope to read your private group repos.</p>
+          <p className="sub">Agent Sync needs the repo scope to read your private group repos.</p>
           <Start label="Start again" onClick={p.start} />
         </Card>
       );
@@ -196,7 +196,7 @@ function SignInBody(p: Props) {
         <Card>
           <Banner kind="err">Sign-in is not available in this build (no GitHub client id).</Banner>
           <h1>Use a release build</h1>
-          <p className="sub">Download claude-sync from its GitHub Releases page.</p>
+          <p className="sub">Download Agent Sync from its GitHub Releases page.</p>
         </Card>
       );
     default: {
@@ -215,7 +215,7 @@ function SignInBody(p: Props) {
           <p className="sub">
             {skipped
               ? "Sign in to continue. Skipped jobs show again after the first sync and ask for your yes."
-              : "Sign in with GitHub. claude-sync keeps your token in the system keychain and never sees a password."}
+              : "Sign in with GitHub. Agent Sync keeps your token in the system keychain and never sees a password."}
           </p>
           <Start
             label={s.kind === "starting" ? "Starting…" : "Sign in with GitHub"}

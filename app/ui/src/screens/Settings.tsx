@@ -29,7 +29,7 @@ const intervals = [
   [300, "Every 5 minutes"],
   [900, "Every 15 minutes"],
 ] as const;
-const RELEASES = "https://github.com/MehdiMamas/claude-sync/releases/latest";
+const RELEASES = "https://github.com/MehdiMamas/agent-sync/releases/latest";
 const settingsUrl = /Mac/.test(navigator.platform)
   ? "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
   : "ms-settings:notifications";
@@ -104,7 +104,7 @@ function General(c: SettingsCtx) {
             />
           }
         >
-          Start claude-sync when I log in
+          Start Agent Sync when I log in
         </Row>
         {!snap.paused && (
           <>
@@ -438,8 +438,8 @@ function Notifications(c: SettingsCtx) {
             </button>
           }
         >
-          {os} blocks notifications from claude-sync. Open System Settings, Notifications,
-          claude-sync, and allow them.
+          {os} blocks notifications from Agent Sync. Open System Settings, Notifications, Agent
+          Sync, and allow them.
         </Banner>
       )}
       <div className="card">
@@ -489,8 +489,8 @@ function Account(c: SettingsCtx & { sub: string[] }) {
     return (
       <Frame tab="account" sub={false}>
         <div className="dlg" style={{ position: "fixed" }}>
-          <div className="card" role="dialog" aria-label="Sign out of claude-sync?">
-            <h2>Sign out of claude-sync?</h2>
+          <div className="card" role="dialog" aria-label="Sign out of Agent Sync?">
+            <h2>Sign out of Agent Sync?</h2>
             <p className="muted">Syncing stops on this machine. Your files stay.</p>
             <div className="acts">
               <button type="button" className="b dp" onClick={() => void run({ kind: "signOut" })}>
@@ -606,7 +606,7 @@ function Account(c: SettingsCtx & { sub: string[] }) {
             Manage app access
             <div className="sm muted">
               Opens github.com/settings/connections/applications in the browser, where you can
-              revoke claude-sync.
+              revoke Agent Sync.
             </div>
           </Row>
         )}
@@ -749,7 +749,7 @@ function Advanced(c: SettingsCtx) {
             </a>
           }
         >
-          Conflicts saved by claude-sync
+          Conflicts saved by Agent Sync
         </Row>
       </div>
     </Frame>

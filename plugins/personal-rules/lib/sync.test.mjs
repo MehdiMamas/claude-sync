@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { migrate, pull, pushAfterEdit, setup, ensureRepoFiles } from './sync.mjs'
+import { gitRoot, migrate, pickRepo, pull, pushAfterEdit, setup, ensureRepoFiles } from './sync.mjs'
+import { personalDir } from './personal.mjs'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'sync-'))
 const put = (p, text) => { mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, text) }
 
 // fake exec: records calls; `gh repo clone` makes a clone dir (optionally with seed files); handlers override by "cmd arg0 arg1"
-function fake({ repoExists = true, markerOnOld = false, seed = {}, fails = {}, emptyRemote = false } = {}) {
+function fake({ repoExists = true, newHasRules = false, markerOnOld = false, seed = {}, fails = {}, emptyRemote = false } = {}) {
   const calls = []
   const exec = (cmd, args, opts = {}) => {
     const line = `${cmd} ${args.join(' ')}`
@@ -22,6 +23,7 @@ function fake({ repoExists = true, markerOnOld = false, seed = {}, fails = {}, e
       for (const [f, t] of Object.entries(seed)) put(join(dest, f), t)
       return { ok: true, out: '', err: '' }
     }
+    if (line === 'gh api repos/me/agent-sync-personal/contents/personal-rules') return newHasRules ? { ok: true, out: '', err: '' } : { ok: false, out: '', err: '404' }
     if (line.startsWith('gh api') && !markerOnOld) return { ok: false, out: '', err: '404' }
     if (line.startsWith('git ls-remote') && emptyRemote) return { ok: false, status: 2, out: '', err: '' }
     if (line.startsWith('git status --porcelain')) return { ok: true, out: ' M x', err: '' }
@@ -144,4 +146,51 @@ test('ensureRepoFiles: ignores claude-sync/ and stores text as LF, idempotent (#
   ensureRepoFiles(d)
   assert.equal(readFileSync(join(d, '.gitignore'), 'utf8'), 'x\nclaude-sync/\n')
   assert.equal(readFileSync(join(d, '.gitattributes'), 'utf8'), '* text=auto eol=lf\n')
+})
+
+test('pickRepo uses agent-sync-personal once it holds personal-rules/, else the old repo', () => {
+  assert.deepEqual(pickRepo('me', fake({ newHasRules: true }).exec), { repo: 'me/agent-sync-personal', sub: 'personal-rules' })
+  assert.deepEqual(pickRepo('me', fake().exec), { repo: 'me/claude-personal-rules', sub: '' })
+  // an outage is not "missing": no fallback, so setup never creates a second repo
+  const f = fake({ fails: { 'gh api': 'HTTP 502: Bad Gateway' } })
+  assert.equal(pickRepo('me', f.exec), null)
+  const r = setup({ login: 'me' }, { exec: f.exec, dir: join(tmp(), 'personal-state') })
+  assert.equal(r.ok, false)
+  assert.ok(!f.calls.some(c => c.startsWith('gh repo create')), f.calls.join('\n'))
+})
+
+test('setup clones agent-sync-personal and the rules live in personal-rules/', () => {
+  const dir = join(tmp(), 'personal-state')
+  const { exec, calls } = fake({ newHasRules: true, seed: { 'personal-rules/owners/1-me.md': '- a\n', 'devices.json': '{}' } })
+  assert.equal(setup({ login: 'me' }, { exec, dir }).ok, true)
+  assert.ok(calls.some(c => c.startsWith('gh repo clone me/agent-sync-personal ')))
+  assert.ok(!calls.some(c => c.startsWith('gh repo create')))
+  assert.ok(existsSync(join(dir, 'personal-rules', 'owners', '1-me.md')))
+  assert.equal(gitRoot(join(dir, 'personal-rules')), dir)
+})
+
+test('setup falls back to claude-personal-rules while the new repo has no personal-rules/', () => {
+  const dir = join(tmp(), 'personal-state')
+  const { exec, calls } = fake({ seed: { 'README.md': 'x' } })
+  assert.equal(setup({ login: 'me' }, { exec, dir }).ok, true)
+  assert.ok(calls.some(c => c.startsWith('gh repo clone me/claude-personal-rules ')))
+  assert.equal(gitRoot(dir), dir)
+})
+
+test('pull and push on personal-rules/ run git in the clone root', () => {
+  const dir = join(tmp(), 'personal-state')
+  mkdirSync(join(dir, '.git'), { recursive: true })
+  mkdirSync(join(dir, 'personal-rules'))
+  const cwds = []
+  const exec = (cmd, args, o = {}) => { cwds.push(o.cwd); return { ok: true, out: '', err: '' } }
+  assert.equal(pull(join(dir, 'personal-rules'), { exec }), 'pulled')
+  assert.equal(pushAfterEdit(join(dir, 'personal-rules'), 'm', { exec }).ok, true)
+  assert.ok(cwds.every(c => c === dir))
+})
+
+test('personalDir is the personal-rules/ folder when the clone has one, else the clone', () => {
+  const dir = tmp()
+  assert.equal(personalDir({ CLAUDE_SYNC_PERSONAL_DIR: dir }), dir)
+  mkdirSync(join(dir, 'personal-rules'))
+  assert.equal(personalDir({ CLAUDE_SYNC_PERSONAL_DIR: dir }), join(dir, 'personal-rules'))
 })

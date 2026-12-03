@@ -9,7 +9,7 @@ async function backend(): Promise<Backend> {
   if (inTauri()) return tauriBackend();
   // The fake backend is a dev-server feature only: it never reaches the release bundle.
   if (import.meta.env.DEV) return (await import("./fake")).fakeBackend(location.search);
-  throw new Error("claude-sync must run inside its app window");
+  throw new Error("Agent Sync must run inside its app window");
 }
 
 async function main() {

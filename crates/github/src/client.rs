@@ -39,7 +39,7 @@ impl Config {
             api: "https://api.github.com".into(),
             login: "https://github.com".into(),
             relay: crate::RELAY_URL.into(),
-            releases: "https://github.com/MehdiMamas/claude-sync/releases".into(),
+            releases: "https://github.com/MehdiMamas/agent-sync/releases".into(),
             client_id: crate::CLIENT_ID.into(),
             retry_delay: Duration::from_millis(500),
         }
