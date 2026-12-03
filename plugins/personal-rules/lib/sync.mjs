@@ -1,12 +1,15 @@
-// Git sync of the personal-rules mod's own private repo <login>/claude-personal-rules. Node built-ins only.
+// Git sync of the personal-rules mod's rules: <login>/agent-sync-personal (folder personal-rules/), else the old <login>/claude-personal-rules. Node built-ins only.
 // Every function takes `exec(cmd, args, {cwd, timeout}) => {ok, out, err}` so tests can inject a fake.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { personalDir } from './personal.mjs'
+import { basename, dirname, join } from 'node:path'
+import { cloneDir } from './personal.mjs'
 
-export const REPO_NAME = 'claude-personal-rules'
+export const REPO_NAME = 'agent-sync-personal'
+export const SUBDIR = 'personal-rules'
+// Used until the rules are moved into REPO_NAME/SUBDIR, and for users who have no Agent Sync personal repo.
+export const FALLBACK_REPO_NAME = 'claude-personal-rules'
 export const OLD_REPO_NAME = 'claude-sync-personal'
 export const MARKER = 'claude-sync-personal.json'
 export const MOD_DIRS = ['projects', 'owners', 'memory']
@@ -22,11 +25,18 @@ const safe = (exec, cmd, args, opts) => {
 }
 const git = (exec, dir, args, timeout) => safe(exec, 'git', args, { cwd: dir, timeout })
 
-export const isClone = dir => existsSync(join(dir, '.git'))
+// The git root for a clone or for its personal-rules/ folder, else null.
+export const gitRoot = dir => {
+  if (existsSync(join(dir, '.git'))) return dir
+  const up = dirname(dir)
 
-export const readme = login => `# claude-personal-rules
+  return basename(dir) === SUBDIR && existsSync(join(up, '.git')) ? up : null
+}
+export const isClone = dir => gitRoot(dir) !== null
 
-Private personal rules of ${login}, kept by the personal-rules mod (claude-sync-data). Cloned to \`~/.claude/personal-state\`.
+export const readme = login => `# personal rules
+
+Private personal rules of ${login}, kept by the personal-rules mod (agent-sync-data). Cloned to \`~/.claude/personal-state\`.
 
 - \`memory/\` : free notes
 - \`projects/<repoId>-<owner>__<name>/rules.md\` : rules for one GitHub repo
@@ -37,8 +47,9 @@ The mod pulls at session start and pushes after each edit. No secrets here.
 
 // Never throws: an offline start must still load the rules already on disk.
 export function pull(dir, { exec = defaultExec } = {}) {
-  if (!isClone(dir)) return 'skipped: not a git clone'
-  const r = git(exec, dir, ['pull', '--rebase', '--autostash', '-q'], 3000)
+  const root = gitRoot(dir)
+  if (!root) return 'skipped: not a git clone'
+  const r = git(exec, root, ['pull', '--rebase', '--autostash', '-q'], 3000)
 
   return r.ok ? 'pulled' : `pull failed: ${r.err || 'unknown error'}`
 }
@@ -53,8 +64,9 @@ export function ensureRepoFiles(dir) {
 }
 
 // Commit what changed, rebase on the remote, push. Returns {ok, error?} and never throws.
-export function pushAfterEdit(dir, message, { exec = defaultExec } = {}) {
-  if (!isClone(dir)) return { ok: true, skipped: true }
+export function pushAfterEdit(rulesDir, message, { exec = defaultExec } = {}) {
+  const dir = gitRoot(rulesDir)
+  if (!dir) return { ok: true, skipped: true }
   try { ensureRepoFiles(dir) } catch { /* best effort */ }
   const steps = [['add', '-A']]
   let r = git(exec, dir, steps[0])
@@ -102,9 +114,17 @@ const commitAndPush = (dir, message, exec) => {
   return r.ok ? null : r.error
 }
 
-// Clone <login>/claude-personal-rules (creating it private when missing) into personalDir.
-export function setup({ login }, { exec = defaultExec, dir = personalDir(), now = () => Date.now() } = {}) {
-  const repo = `${login}/${REPO_NAME}`
+// The repo to use: <login>/agent-sync-personal once it holds personal-rules/, else the old one (so nothing breaks before the content moves).
+export function pickRepo(login, exec = defaultExec) {
+  const next = `${login}/${REPO_NAME}`
+  if (safe(exec, 'gh', ['api', `repos/${next}/contents/${SUBDIR}`]).ok) return { repo: next, sub: SUBDIR }
+
+  return { repo: `${login}/${FALLBACK_REPO_NAME}`, sub: '' }
+}
+
+// Clone the rules repo (the old one is created private when missing) into cloneDir.
+export function setup({ login }, { exec = defaultExec, dir = cloneDir(), now = () => Date.now() } = {}) {
+  const { repo, sub } = pickRepo(login, exec)
   const log = []
   const fail = m => ({ ok: false, log: [...log, m] })
   if (isClone(dir)) return { ok: true, log: [`${dir} is already a clone of ${repo}`] }
@@ -120,13 +140,15 @@ export function setup({ login }, { exec = defaultExec, dir = personalDir(), now 
   if (!c.ok) return fail(`could not clone ${repo}: ${c.err}`)
   log.push(`cloned ${repo}`)
   ensureRepoFiles(tmp)
-  if (!existsSync(join(tmp, 'README.md'))) {
-    writeFileSync(join(tmp, 'README.md'), readme(login))
+  const data = join(tmp, sub)
+  if (!existsSync(join(data, 'README.md'))) {
+    mkdirSync(data, { recursive: true })
+    writeFileSync(join(data, 'README.md'), readme(login))
     const err = commitAndPush(tmp, 'personal-rules: add README', exec)
     if (err) log.push(`warning: README not pushed: ${err}`)
   }
   if (existsSync(dir)) {
-    const copied = copyNoOverwrite(dir, tmp, 'local')
+    const copied = copyNoOverwrite(dir, data, 'local')
     const err = commitAndPush(tmp, 'personal-rules: merge existing local files', exec)
     if (err) log.push(`warning: merged files not pushed: ${err}`)
     const old = `${dir}.before-sync-${now()}`
@@ -143,7 +165,7 @@ export function setup({ login }, { exec = defaultExec, dir = personalDir(), now 
 const hasModLayout = d => MOD_DIRS.some(n => existsSync(join(d, n)))
 
 // Read-only on the old app folder / repo: copies content into the new clone, never moves or edits the source.
-export function migrate({ login }, { exec = defaultExec, dir = personalDir(), home = homedir() } = {}) {
+export function migrate({ login }, { exec = defaultExec, dir = cloneDir(), home = homedir() } = {}) {
   const log = []
   let src = join(home, '.claude-sync', 'personal')
   let tmpRoot = null
@@ -160,7 +182,8 @@ export function migrate({ login }, { exec = defaultExec, dir = personalDir(), ho
     if (!hasModLayout(src)) return { copied: 0, log: [`migration skipped: ${src} has no projects/, owners/ or memory/`] }
     if (!isClone(dir)) return { copied: 0, log: ['migration skipped: run setup first, the new clone is missing'] }
     const copied = []
-    for (const n of MOD_DIRS) if (existsSync(join(src, n))) copyNoOverwrite(join(src, n), join(dir, n), 'migrated', copied)
+    const dest = existsSync(join(dir, SUBDIR)) ? join(dir, SUBDIR) : dir
+    for (const n of MOD_DIRS) if (existsSync(join(src, n))) copyNoOverwrite(join(src, n), join(dest, n), 'migrated', copied)
     const err = commitAndPush(dir, 'personal-rules: migrate from claude-sync-personal', exec)
     log.push(`copied ${copied.length} file(s) from ${src} into ${dir}`, ...copied.map(f => `  ${f}`))
     if (err) log.push(`warning: not pushed: ${err}`)

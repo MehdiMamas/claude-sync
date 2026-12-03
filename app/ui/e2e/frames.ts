@@ -366,7 +366,7 @@ export const frames: FrameCase[] = [
     url: "/?scenario=groups-invite&notify=denied#/settings/notifications",
     steps: async (p) => {
       await p.getByRole("button", { name: "Test" }).click();
-      await p.getByText("blocks notifications from claude-sync").waitFor();
+      await p.getByText("blocks notifications from Agent Sync").waitFor();
     },
   },
   { frame: "Notifications", url: "/?scenario=notifications#/notifications" },

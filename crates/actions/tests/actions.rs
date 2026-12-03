@@ -409,7 +409,7 @@ async fn join_refuses_public_repos_and_non_groups_and_leave_removes() {
         .unwrap_err();
     assert_eq!(
         e.0,
-        "zed/plain is not a claude-sync group (no claude-sync.json)"
+        "zed/plain is not an Agent Sync group (no claude-sync.json)"
     );
     // a real group by someone else: join, reorder, off, leave
     t.mock(
@@ -2185,7 +2185,7 @@ mod personal {
     use std::collections::{BTreeMap, HashMap};
     use wiremock::{Request, Respond};
 
-    const REPO: &str = "/repos/ann/claude-sync-personal";
+    const REPO: &str = "/repos/ann/agent-sync-personal";
 
     /// A stateful fake of the one personal repo: Git Data calls over a map of snapshots, so a
     /// push by one device is what the next device reads. A parent that is not the head is a
@@ -2193,6 +2193,8 @@ mod personal {
     #[derive(Default)]
     pub struct Git {
         pub exists: bool,
+        /// the repo has its pre-rename name (claude-sync-personal)
+        pub legacy: bool,
         pub private: bool,
         head: String,
         blobs: HashMap<String, Vec<u8>>,
@@ -2224,7 +2226,12 @@ mod personal {
     }
 
     fn repo_json(g: &Git) -> serde_json::Value {
-        json!({"name": "claude-sync-personal", "full_name": "ann/claude-sync-personal", "private": g.private})
+        let n = if g.legacy {
+            "claude-sync-personal"
+        } else {
+            "agent-sync-personal"
+        };
+        json!({"name": n, "full_name": format!("ann/{n}"), "private": g.private})
     }
 
     struct Fn1<F>(F);
@@ -2235,6 +2242,11 @@ mod personal {
     }
 
     pub async fn mount(t: &T, git: &Shared) {
+        let repo = if git.lock().unwrap().legacy {
+            "/repos/ann/claude-sync-personal"
+        } else {
+            REPO
+        };
         let on = |m: &'static str, p: String, f: Handler| {
             let g = git.clone();
             Mock::given(method(m))
@@ -2245,7 +2257,7 @@ mod personal {
         let mocks = vec![
             on(
                 "GET",
-                format!("^{REPO}$"),
+                format!("^{repo}$"),
                 Box::new(move |g, _| {
                     if g.exists {
                         ResponseTemplate::new(200).set_body_json(repo_json(g))
@@ -2266,7 +2278,7 @@ mod personal {
             ),
             on(
                 "GET",
-                format!("^{REPO}/commits/main$"),
+                format!("^{repo}/commits/main$"),
                 Box::new(move |g, _| {
                     if g.head.is_empty() {
                         ResponseTemplate::new(409)
@@ -2278,7 +2290,7 @@ mod personal {
             ),
             on(
                 "GET",
-                format!("^{REPO}/git/trees/.+$"),
+                format!("^{repo}/git/trees/.+$"),
                 Box::new(move |g, r| {
                     let id = r
                         .url
@@ -2306,7 +2318,7 @@ mod personal {
             ),
             on(
                 "GET",
-                format!("^{REPO}/git/blobs/.+$"),
+                format!("^{repo}/git/blobs/.+$"),
                 Box::new(move |g, r| {
                     let id = r.url.path().rsplit('/').next().unwrap_or_default();
                     match g.blobs.get(id) {
@@ -2317,7 +2329,7 @@ mod personal {
             ),
             on(
                 "POST",
-                format!("^{REPO}/git/blobs$"),
+                format!("^{repo}/git/blobs$"),
                 Box::new(move |g, r| {
                     let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
                     let b = base64::Engine::decode(
@@ -2332,7 +2344,7 @@ mod personal {
             ),
             on(
                 "POST",
-                format!("^{REPO}/git/trees$"),
+                format!("^{repo}/git/trees$"),
                 Box::new(move |g, r| {
                     let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
                     let base = v["base_tree"]
@@ -2359,7 +2371,7 @@ mod personal {
             ),
             on(
                 "POST",
-                format!("^{REPO}/git/commits$"),
+                format!("^{repo}/git/commits$"),
                 Box::new(move |g, r| {
                     let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
                     let tree = v["tree"]
@@ -2382,7 +2394,7 @@ mod personal {
             ),
             on(
                 "PATCH",
-                format!("^{REPO}/git/refs/heads/main$"),
+                format!("^{repo}/git/refs/heads/main$"),
                 Box::new(move |g, r| {
                     let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
                     let sha = v["sha"].as_str().unwrap().to_string();
@@ -2529,6 +2541,27 @@ mod personal {
         a.h.send(Command::DeviceRemove { id }).await.unwrap();
         a.sync().await;
         assert!(!git.lock().unwrap().files()["devices.json"].contains("Office PC"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_existing_repo_under_the_old_name_keeps_working() {
+        // a repo made before the rename: the marker is there, the name is the old one
+        let git = new_git();
+        {
+            let mut g = git.lock().unwrap();
+            g.legacy = true;
+            g.exists = true;
+            g.private = true;
+            g.put(
+                "claude-sync-personal.json",
+                "{\"format\":1,\"new_devices_join\":true}",
+            );
+            g.put("CLAUDE.md", "# Mine\n");
+        }
+        let b = device("desktop", &git).await;
+        b.sync().await;
+        let p = b.personal().await;
+        assert!(p.on && p.error.is_none(), "{p:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2748,7 +2781,7 @@ mod personal {
             .iter()
             .map(|g| (g.to_string(), "h1".into()))
             .collect();
-        repos.push(("ann/claude-sync-personal".into(), String::new()));
+        repos.push(("ann/agent-sync-personal".into(), String::new()));
         for (r, head) in &repos {
             let (o, n) = r.split_once('/').unwrap();
             let group = !head.is_empty();
@@ -3169,7 +3202,7 @@ mod proposals {
         .unwrap();
         assert_eq!(
             t.sent("POST", "/repos/zed/team/issues/7/comments").await[0]["body"],
-            "Declined by ann in claude-sync."
+            "Declined by ann in Agent Sync."
         );
         assert_eq!(
             t.sent("PATCH", "/repos/zed/team/pulls/7").await[0]["state"],
@@ -4328,7 +4361,7 @@ mod extras {
             .collect();
         assert_eq!(
             ready,
-            ["claude-sync 999.0.0 is ready. It installs at the next quiet moment."]
+            ["Agent Sync 999.0.0 is ready. It installs at the next quiet moment."]
         );
         set("failed:999.0.0").await.unwrap();
         assert_eq!(h.snapshot().update, "failed:999.0.0");
@@ -4755,12 +4788,12 @@ async fn a_new_invitation_raises_one_notification_even_when_polled_again() {
         .snapshot()
         .notifications
         .into_iter()
-        .filter(|n| n.text.starts_with("Invitation to a claude-sync group"))
+        .filter(|n| n.text.starts_with("Invitation to an Agent Sync group"))
         .collect();
     assert_eq!(n.len(), 1);
     assert_eq!(
         n[0].text,
-        "Invitation to a claude-sync group: zed invited you to zed/t. Open claude-sync to accept."
+        "Invitation to an Agent Sync group: zed invited you to zed/t. Open Agent Sync to accept."
     );
     assert_eq!(n[0].repo.as_deref(), Some("zed/t"));
 }

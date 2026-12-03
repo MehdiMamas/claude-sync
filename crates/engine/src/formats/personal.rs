@@ -4,7 +4,10 @@ use super::{Doc, FormatError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const REPO: &str = "claude-sync-personal";
+/// The repo name a new user gets.
+pub const REPO: &str = "agent-sync-personal";
+/// The name before the rename to Agent Sync; an existing repo keeps working under it.
+pub const OLD_REPO: &str = "claude-sync-personal";
 pub const FILE: &str = "claude-sync-personal.json";
 pub const DEVICES: &str = "devices.json";
 pub const FORMAT: u32 = 1;

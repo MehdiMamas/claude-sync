@@ -69,6 +69,8 @@ pub struct Core {
     pub(crate) pending_invites: std::collections::HashMap<String, Vec<String>>,
     /// The group the pass is syncing now.
     pub(crate) current: std::sync::Mutex<Option<String>>,
+    /// The personal repo's name once looked up (see `personal.rs`); the view never calls GitHub.
+    pub(crate) personal_repo: std::sync::Mutex<Option<&'static str>>,
     pub(crate) syncing: bool,
     /// Groups whose `claude` calls run in a task now (only the actor changes state).
     pub(crate) plugins_running: std::collections::HashSet<String>,
@@ -239,6 +241,7 @@ impl Core {
             discoverable: vec![],
             pending_invites: Default::default(),
             current: Default::default(),
+            personal_repo: Default::default(),
             syncing: false,
             plugins_running: Default::default(),
             plugin_backoff: Default::default(),

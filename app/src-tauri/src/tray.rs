@@ -108,7 +108,7 @@ pub fn items(s: &Snapshot, now: i64) -> Vec<Item> {
     let mut v = vec![
         item(Id::Status, status_line(s, now), false),
         item(Id::Sync, "Sync now", true),
-        item(Id::Open, "Open claude-sync", true),
+        item(Id::Open, "Open Agent Sync", true),
     ];
     if s.unread > 0 {
         v.push(item(
@@ -206,7 +206,7 @@ fn menu(app: &AppHandle, list: &[Item]) -> tauri::Result<Menu<tauri::Wry>> {
 pub fn build(app: &AppHandle, s: &Snapshot, now: i64) -> tauri::Result<()> {
     let list = items(s, now);
     let mut tray = TrayIconBuilder::with_id(TRAY)
-        .tooltip("claude-sync")
+        .tooltip("Agent Sync")
         .menu(&menu(app, &list)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| {
@@ -251,7 +251,7 @@ pub fn apply(app: &AppHandle, s: &Snapshot, now: i64) {
     match menu(app, &list) {
         Ok(m) => {
             let _ = tray.set_menu(Some(m));
-            let _ = tray.set_tooltip(Some(format!("claude-sync: {}", list[0].text)));
+            let _ = tray.set_tooltip(Some(format!("Agent Sync: {}", list[0].text)));
             *shown = list;
         }
         Err(e) => tracing::warn!("tray menu: {e}"),
@@ -338,7 +338,7 @@ mod tests {
             [
                 "Synced 2 min ago",
                 "Sync now",
-                "Open claude-sync",
+                "Open Agent Sync",
                 "Pause syncing",
                 "Turn groups off",
                 "Send feedback...",
@@ -353,7 +353,7 @@ mod tests {
             [
                 "Paused",
                 "Sync now",
-                "Open claude-sync",
+                "Open Agent Sync",
                 "Notifications (2)",
                 "Resume syncing",
                 "Turn groups off",

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const LATEST: &str =
-    "https://github.com/MehdiMamas/claude-sync/releases/latest/download/latest.json";
+    "https://github.com/MehdiMamas/agent-sync/releases/latest/download/latest.json";
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 const TICK: Duration = Duration::from_secs(60);
 

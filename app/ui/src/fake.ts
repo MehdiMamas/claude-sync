@@ -586,12 +586,7 @@ export function fakeBackend(search: string): Backend {
           unread: snap.unread + 1,
           notifications: [
             {
-              ...note(
-                Date.now(),
-                "test",
-                "Notifications from claude-sync show up like this.",
-                null,
-              ),
+              ...note(Date.now(), "test", "Notifications from Agent Sync show up like this.", null),
               time: sec(),
             },
             ...snap.notifications,

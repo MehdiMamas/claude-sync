@@ -3,7 +3,7 @@
 # stays manual.
 #
 #   git tag v0.2.0 <merged bump commit> && git push origin v0.2.0
-#   or: gh workflow run release.yml --repo MehdiMamas/claude-sync -f version=0.2.0
+#   or: gh workflow run release.yml --repo MehdiMamas/agent-sync -f version=0.2.0
 #
 # The build jobs run in the environment "release" (required reviewers). They use, from the
 # environment or the repository (docs/releasing.md says where each one lives):

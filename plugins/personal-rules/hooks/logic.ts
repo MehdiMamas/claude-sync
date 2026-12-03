@@ -7,9 +7,9 @@ const RULE_SKILLS = new Set(['group-memory', 'personal-rule', 'personal-rules:pe
 const RULE_NAMES = /(^|\/)(CLAUDE|AGENTS|rules)\.md$/
 const slash = (p: string) => p.split(String.fromCharCode(92)).join('/')
 
-// True when the origin URL is MehdiMamas/claude-sync-data or MehdiMamas/claude-sync.
+// True when the origin URL is MehdiMamas/(claude|agent)-sync-data or MehdiMamas/(claude|agent)-sync.
 export function isRulesRemote(url: string): boolean {
-  return /github\.com[:/]MehdiMamas\/claude-sync(-data)?(\.git)?\/?\s*$/i.test(url.trim())
+  return /github\.com[:/]MehdiMamas\/(claude|agent)-sync(-data)?(\.git)?\/?\s*$/i.test(url.trim())
 }
 
 // The rules-repo checkout path when <home>/Projects/claude-sync-data exists with a rules origin, else undefined (the guard then does not apply).
@@ -31,7 +31,7 @@ function isRuleFile(path: string, home: string): boolean {
   if (p === `${h}/.claude/CLAUDE.md`) return true
   if (p.startsWith(`${h}/.claude-sync/`) && RULE_NAMES.test(p)) return true
 
-  return p.includes('claude-sync-personal')
+  return p.includes('claude-sync-personal') || p.includes('agent-sync-personal')
 }
 
 const OPEN_WRITE = /\bopen\(\s*['"]([^'"]+)['"]\s*,\s*['"][wa]/g
@@ -93,7 +93,7 @@ const flagless = (t: Tok[]) => t.filter((x) => x.quoted || !x.text.startsWith('-
 const isRuleDir = (p: string, home: string) => {
   const x = slash(p).replace(/^~(?=\/|$)/, slash(home))
 
-  return x.includes('claude-sync-personal') || x.startsWith(`${slash(home).replace(/\/$/, '')}/.claude-sync/`)
+  return x.includes('claude-sync-personal') || x.includes('agent-sync-personal') || x.startsWith(`${slash(home).replace(/\/$/, '')}/.claude-sync/`)
 }
 
 // True when the command itself writes a rule file (redirect target, tee/sed -i/perl -i/mv/cp file, open(...,'w') path, git push from a rule folder).

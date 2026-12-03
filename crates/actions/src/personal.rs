@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::model::*;
 use crate::msg;
 use claude_sync_engine::formats::personal::{
-    Device, DevicesFile, PersonalChoice, PersonalFile, DEVICES, FILE, REPO,
+    Device, DevicesFile, PersonalChoice, PersonalFile, DEVICES, FILE, OLD_REPO, REPO,
 };
 use claude_sync_engine::formats::Doc;
 use claude_sync_engine::merge::merge_choices_bytes;
@@ -123,8 +123,37 @@ impl Core {
         Ok(c.save(&self.db)?)
     }
 
+    /// Looks the personal repo's name up: the new one when it exists (GitHub also serves a
+    /// renamed repo under its old name), else the old one when only that exists, else the new
+    /// one to create. Looked up once, then kept. Calls GitHub, so only the paths that talk to GitHub use it.
+    fn repo_name(&self) -> &'static str {
+        if let Some(n) = self.personal_repo.lock().ok().and_then(|c| *c) {
+            return n;
+        }
+        let name = match self.me() {
+            Ok(me)
+                if self.client.repo(&me, REPO).is_err()
+                    && self.client.repo(&me, OLD_REPO).is_ok() =>
+            {
+                OLD_REPO
+            }
+            _ => REPO,
+        };
+        if let Ok(mut c) = self.personal_repo.lock() {
+            *c = Some(name);
+        }
+        name
+    }
+
+    /// The name for display and ids: the last lookup, the new name before any.
     fn me_repo(&self) -> Result<String> {
-        Ok(format!("{}/{REPO}", self.me()?))
+        let name = self
+            .personal_repo
+            .lock()
+            .ok()
+            .and_then(|c| *c)
+            .unwrap_or(REPO);
+        Ok(format!("{}/{name}", self.me()?))
     }
 
     fn sig(&self) -> String {
@@ -135,7 +164,7 @@ impl Core {
         Ok(GithubRemote::new(
             self.client.clone(),
             &self.me()?,
-            REPO,
+            self.repo_name(),
             "main",
         ))
     }
@@ -157,12 +186,13 @@ impl Core {
     /// The repo as it stands: `None` when there is none or it has no commit yet.
     fn read_repo(&self) -> Result<Option<(bool, claude_sync_engine::plan::FileSet, String)>> {
         let me = self.me()?;
-        let repo = match self.client.repo(&me, REPO) {
+        let name = self.repo_name();
+        let repo = match self.client.repo(&me, name) {
             Ok(r) => r,
             Err(e) if gh_missing(&e) => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let head = match self.client.head(&me, REPO, "main", None) {
+        let head = match self.client.head(&me, name, "main", None) {
             Ok(h) => h,
             Err(e) if gh_missing(&e) => {
                 return Ok(Some((repo.private, Default::default(), String::new())))
@@ -231,7 +261,7 @@ impl Core {
         let (id, mut fresh) = (self.me_repo()?, false);
         if self.read_repo()?.is_none() {
             self.client
-                .create_repo(REPO, "claude-sync personal memory")?;
+                .create_repo(REPO, "Agent Sync personal memory")?;
             fresh = true;
         }
         let Some((private, files, sha)) = self.read_repo()? else {
@@ -245,7 +275,7 @@ impl Core {
             let dev = DevicesFile {
                 devices: vec![self.this_device(&st)],
             };
-            let readme = format!("# Personal memory of @{me}\n\nThis private repo is managed by the claude-sync app. It keeps Claude Code's memory, CLAUDE.md and settings the same on your devices. Do not edit it by hand.\n");
+            let readme = format!("# Personal memory of @{me}\n\nThis private repo is managed by the Agent Sync app. It keeps Claude Code's memory, CLAUDE.md and settings the same on your devices. Do not edit it by hand.\n");
             let mut put = BTreeMap::new();
             put.insert(
                 FILE.to_string(),
@@ -431,7 +461,7 @@ impl Core {
             return None;
         }
         let id = self.me_repo().ok()?;
-        match self.client.repo(&self.me().ok()?, REPO) {
+        match self.client.repo(&self.me().ok()?, self.repo_name()) {
             Ok(r) if !r.private => {
                 let text = msg::public_repo(&id);
                 if st.error.as_deref() != Some(&text) {

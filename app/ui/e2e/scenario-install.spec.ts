@@ -15,7 +15,7 @@ test("install edge: a build without a client id says so", async ({ page }) => {
   await expect(
     page.getByText("Sign-in is not available in this build (no GitHub client id)."),
   ).toBeVisible();
-  await expect(page.getByText("Download claude-sync from its GitHub Releases page.")).toBeVisible();
+  await expect(page.getByText("Download Agent Sync from its GitHub Releases page.")).toBeVisible();
 });
 
 test("install edge: unsigned warning, then Run anyway reaches the tray menu, Don't run quits", async ({
@@ -26,10 +26,10 @@ test("install edge: unsigned warning, then Run anyway reaches the tray menu, Don
   await page.getByRole("link", { name: "Run anyway" }).click();
   await expect(page.getByRole("link", { name: "Quit" })).toBeVisible();
   await page.getByRole("link", { name: "Quit" }).click();
-  await expect(page.getByText("claude-sync has quit.")).toBeVisible();
+  await expect(page.getByText("Agent Sync has quit.")).toBeVisible();
   await page.goto("/?view=unsigned");
   await page.getByRole("link", { name: "Don't run" }).click();
-  await expect(page.getByText("claude-sync has quit.")).toBeVisible();
+  await expect(page.getByText("Agent Sync has quit.")).toBeVisible();
 });
 
 test("install edge: a v1 file that cannot be read is named and sign-in goes on", async ({

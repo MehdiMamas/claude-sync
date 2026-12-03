@@ -48,7 +48,7 @@ test("sign in with GitHub: edge cases", async ({ page }) => {
   await fake(page).end("denied");
   await expect(page.getByText("You chose Cancel on GitHub. Nothing was stored.")).toBeVisible();
   await expect(
-    page.getByText("claude-sync needs the repo scope to read your private group repos."),
+    page.getByText("Agent Sync needs the repo scope to read your private group repos."),
   ).toBeVisible();
   await page.getByRole("button", { name: "Start again" }).click();
   await expect(page.getByText("WDJB-MJHT")).toBeVisible();

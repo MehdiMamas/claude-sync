@@ -20,7 +20,7 @@ pub fn open(app: &AppHandle, route: Option<&str>) {
         None => "index.html".into(),
     };
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(url.into()))
-        .title("claude-sync")
+        .title("Agent Sync")
         .inner_size(880.0, 640.0)
         .min_inner_size(640.0, 480.0)
         .center()

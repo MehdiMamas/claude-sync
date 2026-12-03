@@ -84,8 +84,9 @@ pub fn init(app: &AppHandle) {
             // macOS answers this way, without a prompt, once the app was denied (or
             // dismissed) before: the choice sticks to the bundle id until the user flips
             // it in System Settings > Notifications.
-            tracing::warn!("notification permission request failed: {e}. If notifications \
-                 were denied earlier, turn them on in System Settings > Notifications > claude-sync"
+            tracing::warn!(
+                "notification permission request failed: {e}. If notifications \
+                 were denied earlier, turn them on in System Settings > Notifications > Agent Sync"
             );
         } else {
             let _ = granted; // the window asks `permission()` when it needs it

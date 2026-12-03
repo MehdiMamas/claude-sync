@@ -9,6 +9,7 @@ const g = (tool: string, input: Record<string, unknown>, allowedCwd = false) => 
 test('remote check', () => {
   expect(isRulesRemote('https://github.com/MehdiMamas/claude-sync-data.git\n')).toBe(true)
   expect(isRulesRemote('git@github.com:MehdiMamas/claude-sync.git')).toBe(true)
+  expect(isRulesRemote('git@github.com:MehdiMamas/agent-sync-data.git')).toBe(true)
   expect(isRulesRemote('https://github.com/MehdiMamas/other.git')).toBe(false)
 })
 test('refuses edits to global CLAUDE.md', () => {

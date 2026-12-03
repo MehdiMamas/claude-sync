@@ -31,7 +31,7 @@ export function Shell(p: {
       <nav className="nav" aria-label="Main">
         <div className="brand">
           <Logo />
-          claude-sync
+          Agent Sync
         </div>
         {items.map(([id, label]) => (
           <a

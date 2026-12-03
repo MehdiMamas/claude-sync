@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(
     name = "claude-sync-cli",
-    about = "claude-sync without a desktop: sign in, join a group, sync, run as a service",
+    about = "Agent Sync (claude-sync-cli) without a desktop: sign in, join a group, sync, run as a service",
     disable_version_flag = true,
     disable_help_subcommand = true,
     arg_required_else_help = true,
