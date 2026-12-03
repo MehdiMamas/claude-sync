@@ -151,6 +151,12 @@ test('ensureRepoFiles: ignores claude-sync/ and stores text as LF, idempotent (#
 test('pickRepo uses agent-sync-personal once it holds personal-rules/, else the old repo', () => {
   assert.deepEqual(pickRepo('me', fake({ newHasRules: true }).exec), { repo: 'me/agent-sync-personal', sub: 'personal-rules' })
   assert.deepEqual(pickRepo('me', fake().exec), { repo: 'me/claude-personal-rules', sub: '' })
+  // an outage is not "missing": no fallback, so setup never creates a second repo
+  const f = fake({ fails: { 'gh api': 'HTTP 502: Bad Gateway' } })
+  assert.equal(pickRepo('me', f.exec), null)
+  const r = setup({ login: 'me' }, { exec: f.exec, dir: join(tmp(), 'personal-state') })
+  assert.equal(r.ok, false)
+  assert.ok(!f.calls.some(c => c.startsWith('gh repo create')), f.calls.join('\n'))
 })
 
 test('setup clones agent-sync-personal and the rules live in personal-rules/', () => {

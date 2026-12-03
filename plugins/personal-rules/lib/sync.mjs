@@ -115,16 +115,21 @@ const commitAndPush = (dir, message, exec) => {
 }
 
 // The repo to use: <login>/agent-sync-personal once it holds personal-rules/, else the old one (so nothing breaks before the content moves).
+// Null when GitHub could not answer: only a real 404 means "not moved yet", or an outage would make a second, empty repo.
 export function pickRepo(login, exec = defaultExec) {
   const next = `${login}/${REPO_NAME}`
-  if (safe(exec, 'gh', ['api', `repos/${next}/contents/${SUBDIR}`]).ok) return { repo: next, sub: SUBDIR }
+  const r = safe(exec, 'gh', ['api', `repos/${next}/contents/${SUBDIR}`])
+  if (r.ok) return { repo: next, sub: SUBDIR }
+  if (!/404|not found/i.test(r.err ?? '')) return null
 
   return { repo: `${login}/${FALLBACK_REPO_NAME}`, sub: '' }
 }
 
 // Clone the rules repo (the old one is created private when missing) into cloneDir.
 export function setup({ login }, { exec = defaultExec, dir = cloneDir(), now = () => Date.now() } = {}) {
-  const { repo, sub } = pickRepo(login, exec)
+  const picked = pickRepo(login, exec)
+  if (!picked) return { ok: false, log: ['could not reach GitHub to find the rules repo; nothing changed, try again later'] }
+  const { repo, sub } = picked
   const log = []
   const fail = m => ({ ok: false, log: [...log, m] })
   if (isClone(dir)) return { ok: true, log: [`${dir} is already a clone of ${repo}`] }

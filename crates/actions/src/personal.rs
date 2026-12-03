@@ -125,19 +125,32 @@ impl Core {
 
     /// Looks the personal repo's name up: the new one when it exists (GitHub also serves a
     /// renamed repo under its old name), else the old one when only that exists, else the new
-    /// one to create. Looked up once, then kept. Calls GitHub, so only the paths that talk to GitHub use it.
+    /// one to create. Kept once known; not kept after an error. Calls GitHub, so only the paths that talk to GitHub use it.
     fn repo_name(&self) -> &'static str {
         if let Some(n) = self.personal_repo.lock().ok().and_then(|c| *c) {
             return n;
         }
+        // Only a definite answer is kept: an error (offline, 5xx, rate limit) is never read as
+        // "missing", or a legacy user could get a fresh empty repo beside their old one.
+        let found = |me: &str, r: &str| match self.client.repo(me, r) {
+            Ok(_) => Some(true),
+            Err(e) if e.status() == Some(404) => Some(false),
+            Err(_) => None,
+        };
         let name = match self.me() {
-            Ok(me)
-                if self.client.repo(&me, REPO).is_err()
-                    && self.client.repo(&me, OLD_REPO).is_ok() =>
-            {
-                OLD_REPO
-            }
-            _ => REPO,
+            Ok(me) => match found(&me, REPO) {
+                Some(true) => Some(REPO),
+                Some(false) => match found(&me, OLD_REPO) {
+                    Some(true) => Some(OLD_REPO),
+                    Some(false) => Some(REPO),
+                    None => None,
+                },
+                None => None,
+            },
+            Err(_) => None,
+        };
+        let Some(name) = name else {
+            return REPO;
         };
         if let Ok(mut c) = self.personal_repo.lock() {
             *c = Some(name);

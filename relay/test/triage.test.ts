@@ -202,7 +202,9 @@ describe("triage run", () => {
     mkdirSync(join(clone, "issues", "70"), { recursive: true });
     writeFileSync(join(clone, "issues", "7", "logs.txt"), "log of 7\n");
     writeFileSync(join(clone, "issues", "70", "logs.txt"), "someone else's log\n");
-    const g = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { stdio: "ignore" });
+    // Drop GIT_DIR/GIT_INDEX_FILE etc.: under a git hook they point at the real repo and the commit would land there.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+    const g = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { stdio: "ignore", env });
     g("init", "-q");
     g("add", ".");
     g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x");

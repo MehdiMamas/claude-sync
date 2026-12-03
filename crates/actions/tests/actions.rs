@@ -2195,6 +2195,8 @@ mod personal {
         pub exists: bool,
         /// the repo has its pre-rename name (claude-sync-personal)
         pub legacy: bool,
+        /// how many more repo lookups (either name) fail with a 500 (a GitHub outage)
+        pub down: u32,
         pub private: bool,
         head: String,
         blobs: HashMap<String, Vec<u8>>,
@@ -2254,12 +2256,32 @@ mod personal {
                 .respond_with(Fn1(move |r: &Request| f(&mut g.lock().unwrap(), r)))
         };
         let nf = || ResponseTemplate::new(404).set_body_json(json!({"message": "Not Found"}));
+        if repo != REPO {
+            // the new name of a legacy repo: missing, or failing while GitHub is down
+            on(
+                "GET",
+                format!("^{REPO}$"),
+                Box::new(move |g, _| {
+                    if g.down > 0 {
+                        g.down -= 1;
+                        ResponseTemplate::new(500).set_body_json(json!({"message": "Server Error"}))
+                    } else {
+                        nf()
+                    }
+                }),
+            )
+            .mount(&t.server)
+            .await;
+        }
         let mocks = vec![
             on(
                 "GET",
                 format!("^{repo}$"),
                 Box::new(move |g, _| {
-                    if g.exists {
+                    if g.down > 0 {
+                        g.down -= 1;
+                        ResponseTemplate::new(500).set_body_json(json!({"message": "Server Error"}))
+                    } else if g.exists {
                         ResponseTemplate::new(200).set_body_json(repo_json(g))
                     } else {
                         nf()
@@ -2562,6 +2584,47 @@ mod personal {
         b.sync().await;
         let p = b.personal().await;
         assert!(p.on && p.error.is_none(), "{p:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_outage_never_swaps_an_old_name_repo_for_a_new_empty_one() {
+        let git = new_git();
+        {
+            let mut g = git.lock().unwrap();
+            g.legacy = true;
+            g.exists = true;
+            g.private = true;
+            g.down = 100;
+            g.put(
+                "claude-sync-personal.json",
+                "{\"format\":1,\"new_devices_join\":true}",
+            );
+            g.put("CLAUDE.md", "# Mine\n");
+        }
+        let b = device("desktop", &git).await;
+        b.sync().await;
+        // GitHub back: the old repo is found and used, its data intact
+        git.lock().unwrap().down = 0;
+        b.sync().await;
+        let p = b.personal().await;
+        assert!(p.on && p.error.is_none(), "{p:?}");
+        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# Mine\n");
+        // no new repo was made, and the last pass talked to the old one
+        let reqs = b.t.server.received_requests().await.unwrap();
+        assert!(
+            !reqs.iter().any(|r| r.url.path() == "/user/repos"),
+            "a new repo was created"
+        );
+        let last = reqs
+            .iter()
+            .rev()
+            .find(|r| r.url.path().contains("sync-personal"))
+            .unwrap();
+        assert!(
+            last.url.path().contains("claude-sync-personal"),
+            "{}",
+            last.url
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
