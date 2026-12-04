@@ -251,7 +251,8 @@ fn both_changed(out: &mut Plan, o: &Opts, p: &str, (b, l, r): Triple, total: &mu
         if personal && p == crate::formats::personal::CHOICES_PATH {
             if let Some(m) = merge_choices_bytes(l, r) {
                 out.writes.insert(p.to_string(), m.clone());
-                out.new_base.insert(p.to_string(), m.clone());
+                out.new_base
+                    .insert(p.to_string(), if o.push { m.clone() } else { r.clone() });
                 if &m != r && o.push {
                     out.pushes.insert(p.to_string(), Some(m));
                 }
@@ -263,7 +264,11 @@ fn both_changed(out: &mut Plan, o: &Opts, p: &str, (b, l, r): Triple, total: &mu
             let merged = merge_lines(&b.map_or(String::new(), |x| s(x)), &s(l), &s(r));
             let pushed = lf(&merged);
             out.writes.insert(p.to_string(), merged.into_bytes());
-            out.new_base.insert(p.to_string(), pushed.clone());
+            // held (no push): base stays the remote, so the merge is a local edit pushed later
+            out.new_base.insert(
+                p.to_string(),
+                if o.push { pushed.clone() } else { lf(&s(r)) },
+            );
             if o.push && pushed != lf(&s(r)) && *total + pushed.len() <= MAX_TOTAL {
                 *total += pushed.len();
                 out.pushes.insert(p.to_string(), Some(pushed));

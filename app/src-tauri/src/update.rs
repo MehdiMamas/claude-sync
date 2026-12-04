@@ -96,10 +96,15 @@ pub fn restart_to_update(app: &AppHandle) -> Result<(), String> {
     Err("no update is ready".into())
 }
 
-/// Tray "Quit": install a waiting update first.
+/// Tray "Quit": push held personal edits (a sync, at most 15 s), install a waiting update, exit.
 pub fn quit(app: &AppHandle) {
-    install(app);
-    app.exit(0);
+    let app = app.clone();
+    let h = app.state::<Handle>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = tokio::time::timeout(Duration::from_secs(15), h.send(Command::SyncNow)).await;
+        install(&app);
+        app.exit(0);
+    });
 }
 
 /// Start, then every 6 hours: check; every minute: install a waiting update when idle.

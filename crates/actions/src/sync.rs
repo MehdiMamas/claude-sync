@@ -100,6 +100,7 @@ impl Core {
             })
             .collect();
         let personal = self.personal_before();
+        let hold = personal.is_some() && self.personal_hold();
         let on_group = |repo: &str| {
             if let Ok(mut c) = self.current.lock() {
                 *c = Some(repo.to_string());
@@ -113,6 +114,7 @@ impl Core {
             pinned: self.pack_pinned(),
             crash_at: None,
             skip_kinds: self.pchoice().kinds_off,
+            hold_personal_push: hold,
             on_group: Some(&on_group),
         };
         let counts = || {
