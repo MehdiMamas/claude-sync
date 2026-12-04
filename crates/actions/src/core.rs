@@ -82,6 +82,10 @@ pub struct Core {
     pub(crate) proposal_cache: std::collections::HashMap<(String, u64), ProposalCached>,
     /// Unix seconds of the last request-count flush (Parity 23: once a minute and on exit).
     last_flush: i64,
+    /// The background tick is running the pass (a person's "sync now" is not routine).
+    pub(crate) routine: bool,
+    /// A routine pass held personal edits back; they go out on the next flush or on exit.
+    pub(crate) held: std::sync::atomic::AtomicBool,
     /// Set when the v1 import was skipped because `daemon.lock` was held by another process.
     daemon_note: Option<InstallNote>,
     /// The file watcher (Parity 24); alive while this is set.
@@ -101,6 +105,11 @@ pub(crate) type ProposalCached = ((String, String), ProposalView);
 
 impl Drop for Core {
     fn drop(&mut self) {
+        // exit: personal edits a routine pass held back go out now
+        if self.held.load(std::sync::atomic::Ordering::SeqCst) {
+            self.routine = false;
+            let _ = self.run_pass();
+        }
         self.flush_requests();
     }
 }
@@ -249,6 +258,8 @@ impl Core {
             publish: None,
             proposal_cache: Default::default(),
             last_flush: 0,
+            routine: false,
+            held: Default::default(),
             daemon_note: None,
             watch: None,
             dirty: Arc::default(),
@@ -470,7 +481,9 @@ impl Core {
             self.follow_rename(&r);
         }
         if due.sync {
+            self.routine = true;
             let _ = self.sync_now();
+            self.routine = false;
         }
         self.note_expired();
         if self.now() - self.last_flush >= 60 {

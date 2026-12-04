@@ -112,6 +112,8 @@ pub struct Pass<'a> {
     /// Personal kinds this person switched off (`claudeMd`, `memory`, `state`, `settings`):
     /// their files leave the base and are neither pulled nor pushed until switched back on.
     pub skip_kinds: BTreeSet<String>,
+    /// Routine autosave inside the hour: personal edits stay local (pulls still apply).
+    pub hold_personal_push: bool,
     /// Called with the repo before each group is synced.
     pub on_group: Option<&'a dyn Fn(&str)>,
 }
@@ -404,7 +406,7 @@ impl Pass<'_> {
             &keep,
             None,
             PlanScope::Personal,
-            true,
+            !self.hold_personal_push,
             &mut raw,
         )?;
         // what stays on this device, as the window lists it (Parity 44)

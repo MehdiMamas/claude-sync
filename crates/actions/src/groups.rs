@@ -316,6 +316,7 @@ impl Core {
             pinned: self.pack_pinned(),
             crash_at: None,
             skip_kinds: Default::default(),
+            hold_personal_push: false,
             on_group: None,
         };
         // delivered files go; a file the person changed stays (as a local file)

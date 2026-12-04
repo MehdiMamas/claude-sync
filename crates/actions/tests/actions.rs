@@ -2204,6 +2204,8 @@ mod personal {
         /// commit -> its parent, so a ref move can be refused when it is not a fast forward
         parents: HashMap<String, String>,
         n: u32,
+        /// commits created through the Git Data API
+        pub commits: u32,
     }
 
     pub type Shared = Arc<Mutex<Git>>;
@@ -2411,6 +2413,7 @@ mod personal {
                     let id = format!("c{}", g.n);
                     g.snaps.insert(id.clone(), snap);
                     g.parents.insert(id.clone(), g.head.clone());
+                    g.commits += 1;
                     ResponseTemplate::new(201).set_body_json(json!({"sha": id}))
                 }),
             ),
@@ -2658,6 +2661,117 @@ mod personal {
                 last.url
             );
         }
+    }
+
+    async fn ticking(name: &'static str, git: &Shared) -> Dev {
+        let t = T::named(name).await;
+        mount(&t, git).await;
+        let h = t.signed_in_tick(Duration::from_millis(20)).await;
+        Dev { t, h }
+    }
+
+    impl Dev {
+        /// Move the clock and let the background tick run a pass.
+        async fn later(&self, secs: i64) {
+            self.t.clock.fetch_add(secs, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+    }
+
+    fn commits(git: &Shared) -> u32 {
+        git.lock().unwrap().commits
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn routine_saves_batch_into_one_commit_per_hour() {
+        let git = new_git();
+        let a = ticking("laptop", &git).await;
+        a.write("CLAUDE.md", "# one\n");
+        a.h.send(Command::PersonalOn).await.unwrap();
+        let base = commits(&git);
+        // edits inside the hour: the passes run, nothing is committed
+        for i in 0..3 {
+            a.write("CLAUDE.md", &format!("# edit {i}\n"));
+            a.later(61).await;
+        }
+        assert_eq!(commits(&git), base, "held inside the hour");
+        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# one\n");
+        // an hour after the last push: one commit with the latest text
+        a.later(3600).await;
+        assert_eq!(commits(&git), base + 1);
+        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# edit 2\n");
+        // no change, no commit, however long it runs
+        a.later(3700).await;
+        a.later(3700).await;
+        assert_eq!(commits(&git), base + 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sync_now_flushes_held_edits_at_once() {
+        let git = new_git();
+        let a = ticking("laptop", &git).await;
+        a.write("CLAUDE.md", "# one\n");
+        a.h.send(Command::PersonalOn).await.unwrap();
+        let base = commits(&git);
+        a.write("CLAUDE.md", "# two\n");
+        a.later(61).await;
+        assert_eq!(commits(&git), base);
+        a.h.send(Command::SyncNow).await.unwrap();
+        assert_eq!(commits(&git), base + 1);
+        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# two\n");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn closing_the_core_flushes_held_edits() {
+        let git = new_git();
+        let a = ticking("laptop", &git).await;
+        a.write("CLAUDE.md", "# one\n");
+        a.h.send(Command::PersonalOn).await.unwrap();
+        let base = commits(&git);
+        a.write("CLAUDE.md", "# two\n");
+        a.later(61).await;
+        assert_eq!(commits(&git), base);
+        let Dev { t: _t, h } = a;
+        drop(h);
+        for _ in 0..50 {
+            if commits(&git) > base {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(commits(&git), base + 1);
+        assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# two\n");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_held_device_still_pulls_and_keeps_its_own_edit() {
+        let git = new_git();
+        let a = ticking("laptop", &git).await;
+        a.write("CLAUDE.md", "# one\n");
+        a.h.send(Command::PersonalOn).await.unwrap();
+        let b = device("desktop", &git).await;
+        b.sync().await;
+        a.write(&a.memory(), "- from laptop\n");
+        b.write(&b.memory(), "- from desktop\n");
+        b.sync().await;
+        let base = commits(&git);
+        // the laptop pulls the desktop's line while holding its own
+        a.later(61).await;
+        assert_eq!(commits(&git), base);
+        let local = std::fs::read_to_string(a.claude(&a.memory())).unwrap();
+        assert!(
+            local.contains("from desktop") && local.contains("from laptop"),
+            "{local}"
+        );
+        // after the hour the merged file reaches the repo: nothing was lost
+        a.later(3600).await;
+        let files = git.lock().unwrap().files();
+        let key = files.keys().find(|k| k.starts_with("memory/home")).unwrap();
+        assert!(
+            files[key].contains("from desktop") && files[key].contains("from laptop"),
+            "{}",
+            files[key]
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

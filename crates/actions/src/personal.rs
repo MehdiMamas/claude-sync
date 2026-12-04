@@ -22,6 +22,9 @@ const STATE: &str = "personal/state";
 const KINDS: [&str; 4] = ["claudeMd", "memory", "state", "settings"];
 /// A device entry is refreshed at most this often.
 const SEEN_EVERY: i64 = 86_400;
+/// Routine autosaves push personal edits at most this often; "sync now" and exit push at once.
+const PUSH_EVERY: i64 = 3_600;
+const LAST_PUSH: &str = "personal/last-push";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
@@ -93,6 +96,18 @@ impl Core {
             device_id: v["deviceId"].as_str().unwrap_or_default().into(),
             ..PState::default()
         }
+    }
+
+    /// Hold personal edits back: a routine pass, and a push went out less than an hour ago.
+    pub(crate) fn personal_hold(&self) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        let last = Store::read(&self.db, LAST_PUSH)
+            .ok()
+            .flatten()
+            .and_then(|b| String::from_utf8(b).ok()?.trim().parse::<i64>().ok());
+        let hold = self.routine && last.is_some_and(|t| self.now() - t < PUSH_EVERY);
+        self.held.store(hold, SeqCst);
+        hold
     }
 
     fn save_pstate(&self, s: &PState) -> Result<()> {
@@ -507,7 +522,10 @@ impl Core {
         let mut st = self.pstate();
         let id = self.me_repo().unwrap_or_default();
         match res {
-            Ok(_) => {
+            Ok(a) => {
+                if a.pushed.is_some() {
+                    let _ = Store::write(&self.db, LAST_PUSH, self.now().to_string().as_bytes());
+                }
                 st.error = None;
                 st.last_sync = Some(self.now());
             }
