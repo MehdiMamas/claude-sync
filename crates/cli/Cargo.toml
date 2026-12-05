@@ -27,7 +27,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 sysinfo = "0.40.4"
 sha2 = "0.10"
 minisign-verify = "0.3"
-base64 = "0.22"
+base64 = "0.23"
 
 [dev-dependencies]
 minisign = "0.7"

@@ -15,7 +15,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 reqwest = { workspace = true, features = ["blocking"] }
 rustls.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 # The OS keychain; the headless CLI builds with `--no-default-features` and uses the token file.
