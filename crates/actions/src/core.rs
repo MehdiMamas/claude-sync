@@ -74,6 +74,8 @@ pub struct Core {
     /// The personal repo's name once looked up (see `personal.rs`); the view never calls GitHub.
     pub(crate) personal_repo: std::sync::Mutex<Option<&'static str>>,
     pub(crate) syncing: bool,
+    /// The background step of the runner move (`runner.rs`), until the next sync takes it.
+    pub(crate) runner_rx: Option<std::sync::mpsc::Receiver<crate::runner::Step>>,
     /// Groups whose `claude` calls run in a task now (only the actor changes state).
     pub(crate) plugins_running: std::collections::HashSet<String>,
     pub(crate) plugin_backoff: std::collections::HashMap<String, crate::plugins::Backoff>,
@@ -254,6 +256,7 @@ impl Core {
             current: Default::default(),
             personal_repo: Default::default(),
             syncing: false,
+            runner_rx: None,
             plugins_running: Default::default(),
             plugin_backoff: Default::default(),
             jobs_env: crate::jobs::JobsEnv::system(&home_path),
@@ -845,31 +848,51 @@ mod tests {
     struct FakeRunner {
         missing: std::sync::Mutex<Vec<&'static str>>,
         fail: std::sync::atomic::AtomicBool,
-        installs: std::sync::atomic::AtomicU32,
+        /// one entry per install: was it the transition one
+        installs: std::sync::Mutex<Vec<bool>>,
+        missing_calls: std::sync::atomic::AtomicU32,
+        clock: Arc<std::sync::atomic::AtomicI64>,
+    }
+    impl FakeRunner {
+        fn installs(&self) -> Vec<bool> {
+            self.installs.lock().unwrap().clone()
+        }
     }
     impl crate::runner::Runner for FakeRunner {
         fn missing(&self) -> Vec<&'static str> {
+            self.missing_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.missing.lock().unwrap().clone()
         }
-        fn install(&self, _: &std::path::Path) -> std::result::Result<(), String> {
-            self.installs
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        fn install(
+            &self,
+            _: &std::path::Path,
+            transition: bool,
+        ) -> std::result::Result<(), String> {
+            self.installs.lock().unwrap().push(transition);
             if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
                 Err("no network".into())
             } else {
                 Ok(())
             }
         }
+        fn scheduled(&self) -> bool {
+            true
+        }
     }
 
     fn runner_core(dir: &std::path::Path, missing: Vec<&'static str>) -> (Core, Arc<FakeRunner>) {
+        let clock = Arc::new(std::sync::atomic::AtomicI64::new(1_000));
         let fake = Arc::new(FakeRunner {
             missing: std::sync::Mutex::new(missing),
             fail: Default::default(),
             installs: Default::default(),
+            missing_calls: Default::default(),
+            clock: clock.clone(),
         });
         let mut env = env_with(dir, Arc::new(crate::handover::NoProcs));
         env.runner = fake.clone();
+        env.now = Arc::new(move || clock.load(std::sync::atomic::Ordering::SeqCst));
         let c = Core::open(env).unwrap();
         c.db.add_group("MehdiMamas/claude-sync-data", false)
             .unwrap();
@@ -877,9 +900,19 @@ mod tests {
         (c, fake)
     }
 
+    /// One sync's worth of the move: start the step, wait for it, apply it.
+    fn round(c: &mut Core) {
+        c.migrate_to_runner();
+        c.runner_settle();
+    }
+
     fn applied_file(dir: &std::path::Path, text: &str) {
         std::fs::create_dir_all(dir.join(".agent-sync")).unwrap();
         std::fs::write(dir.join(".agent-sync/applied"), text).unwrap();
+    }
+
+    fn skills_ok(dir: &std::path::Path) {
+        std::fs::write(dir.join(".agent-sync/skills-ok"), "").unwrap();
     }
 
     fn off(c: &Core, repo: &str) -> bool {
@@ -897,73 +930,152 @@ mod tests {
             .collect()
     }
 
+    const GROUP: &str = "MehdiMamas/claude-sync-data";
+
     #[test]
-    fn migrate_installs_once_then_turns_only_that_group_off_after_the_runners_first_full_apply() {
+    fn migrate_goes_transition_then_group_off_then_full_and_is_done_only_when_all_is_fresh() {
         let dir = tempfile::tempdir().unwrap();
         let (mut c, fake) = runner_core(dir.path(), vec![]);
-        c.migrate_to_runner();
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 1);
-        assert!(!off(&c, "MehdiMamas/claude-sync-data"));
-        // a side-by-side apply (features narrowed, old app kept) is not the full one
+        round(&mut c);
+        assert_eq!(fake.installs(), [true], "first the side-by-side install");
+        round(&mut c);
+        assert_eq!(
+            fake.installs(),
+            [true],
+            "no stamp yet: wait, no second install"
+        );
+        assert!(!off(&c, GROUP));
+        // the transition stamp: only now does this app stop delivering, then the full install
         applied_file(dir.path(), "abc123 rules,hooks 1");
-        c.migrate_to_runner();
-        assert!(!off(&c, "MehdiMamas/claude-sync-data"));
-        applied_file(dir.path(), "abc123 all \n");
-        c.migrate_to_runner();
-        assert!(off(&c, "MehdiMamas/claude-sync-data"));
-        assert!(!off(&c, "zed/team"));
+        round(&mut c);
+        assert!(off(&c, GROUP) && !off(&c, "zed/team"));
+        assert!(notes(&c).is_empty(), "not done yet");
+        round(&mut c);
+        assert_eq!(fake.installs(), [true, false]);
+        // `all` without the skills marker is not done: skills would be missing
+        applied_file(dir.path(), "abc123 all ");
+        round(&mut c);
+        assert!(notes(&c).is_empty());
+        skills_ok(dir.path());
+        round(&mut c);
         assert_eq!(notes(&c), [crate::runner::DONE]);
         // done: nothing again, even if the person switches the group back on
-        c.db.set_group_off("MehdiMamas/claude-sync-data", false)
-            .unwrap();
-        c.migrate_to_runner();
-        assert!(!off(&c, "MehdiMamas/claude-sync-data"));
+        c.db.set_group_off(GROUP, false).unwrap();
+        round(&mut c);
+        assert!(!off(&c, GROUP));
         assert_eq!(notes(&c).len(), 1);
+        assert_eq!(fake.installs().len(), 2);
+    }
+
+    #[test]
+    fn the_done_notice_says_how_to_go_back() {
+        assert!(
+            crate::runner::DONE.contains("reinstall Agent Sync 2.1.1 and turn the group back on")
+        );
+        assert!(!crate::runner::DONE.contains("v2-final"));
     }
 
     #[test]
     fn migrate_skips_a_machine_without_that_group() {
         let dir = tempfile::tempdir().unwrap();
-        let (mut c, fake) = runner_core(dir.path(), vec!["node"]);
-        c.db.remove_group("MehdiMamas/claude-sync-data").unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        c.db.remove_group(GROUP).unwrap();
         applied_file(dir.path(), "abc123 all ");
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+        skills_ok(dir.path());
+        round(&mut c);
+        assert!(fake.installs().is_empty());
         assert!(!off(&c, "zed/team"));
         assert!(notes(&c).is_empty());
     }
 
     #[test]
-    fn migrate_keeps_the_old_way_names_what_is_missing_once_and_retries() {
+    fn migrate_keeps_the_old_way_names_what_is_missing_once_and_backs_off() {
         let dir = tempfile::tempdir().unwrap();
-        let (mut c, fake) = runner_core(dir.path(), vec!["bash", "Node.js"]);
-        c.migrate_to_runner();
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert!(!off(&c, "MehdiMamas/claude-sync-data"));
+        let (mut c, fake) = runner_core(
+            dir.path(),
+            vec![
+                "bash",
+                "the GitHub CLI signed in: install it, then run `gh auth login`",
+            ],
+        );
+        let calls = || fake.missing_calls.load(std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        round(&mut c);
+        assert_eq!(calls(), 1, "inside the first hour nothing is retried");
+        assert!(fake.installs().is_empty());
+        assert!(!off(&c, GROUP));
         let n = notes(&c);
         assert_eq!(n.len(), 1);
-        assert!(n[0].contains("bash, Node.js"));
-        // the tools arrive: the next sync installs
+        assert!(n[0].contains("bash; the GitHub CLI signed in") && n[0].contains("gh auth login"));
+        // an hour later it looks again, still missing: same text, no second notice, wait doubles
+        fake.clock
+            .fetch_add(3601, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(calls(), 2);
+        fake.clock
+            .fetch_add(3601, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(calls(), 2, "second wait is two hours");
+        fake.clock
+            .fetch_add(3601, std::sync::atomic::Ordering::SeqCst);
         fake.missing.lock().unwrap().clear();
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        round(&mut c);
+        assert_eq!(fake.installs(), [true]);
+        assert_eq!(notes(&c).len(), 1);
     }
 
     #[test]
-    fn migrate_retries_a_failed_install_and_says_so_once() {
+    fn migrate_retries_a_failed_install_with_backoff_and_says_so_once() {
         let dir = tempfile::tempdir().unwrap();
         let (mut c, fake) = runner_core(dir.path(), vec![]);
         fake.fail.store(true, std::sync::atomic::Ordering::SeqCst);
-        c.migrate_to_runner();
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 2);
+        round(&mut c);
+        round(&mut c);
+        assert_eq!(fake.installs().len(), 1);
         assert_eq!(notes(&c).len(), 1);
-        assert!(!off(&c, "MehdiMamas/claude-sync-data"));
+        fake.clock
+            .fetch_add(3601, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(fake.installs().len(), 2);
+        assert_eq!(notes(&c).len(), 1);
         fake.fail.store(false, std::sync::atomic::Ordering::SeqCst);
-        c.migrate_to_runner();
-        c.migrate_to_runner();
-        assert_eq!(fake.installs.load(std::sync::atomic::Ordering::SeqCst), 3);
+        fake.clock
+            .fetch_add(7201, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(fake.installs().len(), 3);
+        // success resets the wait
+        applied_file(dir.path(), "abc123 rules,hooks 1");
+        round(&mut c);
+        round(&mut c);
+        assert_eq!(fake.installs(), [true, true, true, false]);
+    }
+
+    #[test]
+    fn no_stamp_six_hours_after_the_install_says_so_and_installs_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        round(&mut c);
+        fake.clock
+            .fetch_add(6 * 3600 + 1, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert!(notes(&c)[0].contains("6 hours"));
+        assert!(!off(&c, GROUP));
+        fake.clock
+            .fetch_add(3601, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(fake.installs(), [true, true]);
+    }
+
+    #[test]
+    fn migrate_does_not_install_while_the_runners_lock_is_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        std::fs::create_dir_all(dir.path().join(".agent-sync/sync.lock")).unwrap();
+        round(&mut c);
+        assert!(fake.installs().is_empty());
+        assert!(notes(&c).is_empty());
+        std::fs::remove_dir(dir.path().join(".agent-sync/sync.lock")).unwrap();
+        round(&mut c);
+        assert_eq!(fake.installs(), [true]);
     }
 }

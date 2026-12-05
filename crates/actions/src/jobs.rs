@@ -121,7 +121,7 @@ pub(crate) fn find_claude(home: &Path) -> Option<PathBuf> {
 
 /// The `PATH` an interactive login shell builds (nvm, asdf, brew ...). Windows tasks already
 /// run with the user's environment.
-fn login_shell_path() -> Option<OsString> {
+pub(crate) fn login_shell_path() -> Option<OsString> {
     if cfg!(windows) {
         return None;
     }
