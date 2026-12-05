@@ -36,6 +36,7 @@ mod personal;
 mod plugins;
 mod proposals;
 mod review;
+pub mod runner;
 mod schedule;
 mod signin;
 mod sync;
