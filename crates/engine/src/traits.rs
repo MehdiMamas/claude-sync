@@ -24,8 +24,9 @@ pub struct Head {
 pub trait Remote {
     /// `None` when the head did not move (ETag match).
     fn head(&self, etag: Option<&str>) -> IoResult<Option<Head>>;
-    /// The files at `sha`, reusing `known` (path to blob sha) so only changed paths download.
-    fn files(&self, sha: &str, known: &BTreeMap<String, String>) -> IoResult<FileSet>;
+    /// The files at `sha`, reusing `known` (blob sha to bytes, from what is already local) so
+    /// only blobs not held locally download.
+    fn files(&self, sha: &str, known: &BTreeMap<String, Vec<u8>>) -> IoResult<FileSet>;
     /// One commit with `pushes` (`None`: delete); returns the new head sha.
     fn push(
         &self,

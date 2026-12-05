@@ -46,7 +46,7 @@ impl Remote for Fake {
             sha,
         }))
     }
-    fn files(&self, _: &str, _: &BTreeMap<String, String>) -> IoResult<FileSet> {
+    fn files(&self, _: &str, _: &BTreeMap<String, Vec<u8>>) -> IoResult<FileSet> {
         Ok(self.state.borrow().1.clone())
     }
     fn push(

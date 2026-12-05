@@ -11,7 +11,7 @@ mod bases;
 mod groups;
 mod import;
 mod jobs;
-pub use bases::{blob_sha, BaseRec, PERSONAL};
+pub use bases::{blob_sha, blobs_by_sha, BaseRec, PERSONAL};
 pub use groups::{GroupRec, NotificationRec};
 pub use import::{classify, import_v1, Class, DaemonLockHeld, Outcome, Report, Skipped};
 pub use jobs::JobRec;

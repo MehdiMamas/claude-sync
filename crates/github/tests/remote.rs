@@ -182,3 +182,98 @@ fn push_to_an_empty_repo_uses_the_contents_api() {
     p.insert("claude-sync.json".to_string(), Some(b"{}".to_vec()));
     assert_eq!(r.push("", &p, "create group").unwrap(), "c1");
 }
+
+#[test]
+fn a_fresh_remote_downloads_no_blob_whose_bytes_are_already_known() {
+    let s = Srv::new();
+    tree_mock(&s, "c1");
+    s.mount(
+        Mock::given(method("GET"))
+            .and(wiremock::matchers::path_regex("^/repos/o/r/git/blobs/"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0),
+    );
+    let known = BTreeMap::from([
+        ("b1".to_string(), b"a".to_vec()),
+        ("b2".into(), b"b".to_vec()),
+    ]);
+    let r = GithubRemote::new(s.client(), "o", "r", "main");
+    let f = r.files("c1", &known).unwrap();
+    assert_eq!(f["CLAUDE.md"], b"a");
+    assert_eq!(f["skills/a.md"], b"b");
+}
+
+#[test]
+fn two_remotes_on_one_client_download_each_blob_once() {
+    let s = Srv::new();
+    s.mount(
+        Mock::given(method("GET"))
+            .and(path("/repos/o/r/git/trees/c1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"sha": "t1", "tree": [
+                {"path": "CLAUDE.md", "mode": "100644", "type": "blob", "sha": "b1"},
+                {"path": "README.md", "mode": "100644", "type": "blob", "sha": "b2"}]})),
+            )
+            .expect(2),
+    );
+    for (b, c) in [("b1", "YQ=="), ("b2", "Yg==")] {
+        s.mount(
+            Mock::given(path(format!("/repos/o/r/git/blobs/{b}")))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(json!({"content": c, "encoding": "base64"})),
+                )
+                .expect(1),
+        );
+    }
+    let client = s.client();
+    let first = GithubRemote::new(client.clone(), "o", "r", "main");
+    first.files("c1", &BTreeMap::new()).unwrap();
+    let second = GithubRemote::new(client, "o", "r", "main");
+    let f = second.files("c1", &BTreeMap::new()).unwrap();
+    assert_eq!(f["README.md"], b"b");
+}
+
+#[test]
+fn a_failed_blob_read_keeps_the_cache_for_the_next_read() {
+    let s = Srv::new();
+    s.mount(
+        Mock::given(method("GET"))
+            .and(path("/repos/o/r/git/trees/c1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"sha": "t1", "tree": [
+                {"path": "a.md", "mode": "100644", "type": "blob", "sha": "b1"},
+                {"path": "b.md", "mode": "100644", "type": "blob", "sha": "b2"}]})),
+            )
+            .expect(3),
+    );
+    // b1 downloads once, b2 fails once (a 404 is not retried) and then downloads
+    s.mount(
+        Mock::given(path("/repos/o/r/git/blobs/b1"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"content": "YQ==", "encoding": "base64"})),
+            )
+            .expect(1),
+    );
+    s.mount(
+        Mock::given(path("/repos/o/r/git/blobs/b2"))
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
+            .expect(1),
+    );
+    s.mount(
+        Mock::given(path("/repos/o/r/git/blobs/b2"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"content": "Yg==", "encoding": "base64"})),
+            )
+            .expect(1),
+    );
+    let r = GithubRemote::new(s.client(), "o", "r", "main");
+    assert!(r.files("c1", &BTreeMap::new()).is_err());
+    let f = r.files("c1", &BTreeMap::new()).unwrap();
+    assert_eq!(f["b.md"], b"b");
+    // a third read is all cached
+    r.files("c1", &BTreeMap::new()).unwrap();
+}

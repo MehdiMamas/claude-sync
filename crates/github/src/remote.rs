@@ -6,15 +6,12 @@ use claude_sync_engine::plan::FileSet;
 use claude_sync_engine::traits::{Head, IoError, IoResult, Remote};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
 
 pub struct GithubRemote {
     client: Client,
     owner: String,
     repo: String,
     branch: String,
-    /// Blob sha to bytes, for the paths of the last tree read or pushed.
-    blobs: Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl GithubRemote {
@@ -24,12 +21,11 @@ impl GithubRemote {
             owner: owner.into(),
             repo: repo.into(),
             branch: branch.into(),
-            blobs: Mutex::default(),
         }
     }
 
-    fn cache(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<u8>>> {
-        self.blobs.lock().unwrap_or_else(|e| e.into_inner())
+    fn key(&self) -> String {
+        format!("{}/{}", self.owner, self.repo).to_lowercase()
     }
 }
 
@@ -43,25 +39,36 @@ impl Remote for GithubRemote {
         self.client.head(o, r, &self.branch, etag).map_err(io)
     }
 
-    fn files(&self, sha: &str, _known: &BTreeMap<String, String>) -> IoResult<FileSet> {
+    fn files(&self, sha: &str, known: &BTreeMap<String, Vec<u8>>) -> IoResult<FileSet> {
         let (o, r) = (&self.owner, &self.repo);
         let tree = self.client.tree(o, r, sha, true).map_err(io)?;
         if tree.truncated {
             return Err(IoError("the repo is too large to read in one piece".into()));
         }
         let mut out = FileSet::new();
-        let mut kept = HashMap::new();
+        let key = self.key();
+        let mut kept: HashMap<String, Vec<u8>> = HashMap::new();
         for e in tree.tree.iter().filter(|e| e.kind == "blob") {
             let Some(bsha) = &e.sha else { continue };
-            let have = self.cache().get(bsha).cloned();
+            let have = known.get(bsha).cloned().or_else(|| {
+                let memo = self.client.blob_memo();
+                memo.get(&key).and_then(|m| m.get(bsha)).cloned()
+            });
             let bytes = match have {
                 Some(b) => b,
-                None => self.client.blob(o, r, bsha).map_err(io)?,
+                None => match self.client.blob(o, r, bsha) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        // keep what this read got, so the next read does not start over
+                        self.client.blob_memo().entry(key).or_default().extend(kept);
+                        return Err(io(e));
+                    }
+                },
             };
             kept.insert(bsha.clone(), bytes.clone());
             out.insert(e.path.clone(), bytes);
         }
-        *self.cache() = kept;
+        self.client.blob_memo().insert(key, kept);
         Ok(out)
     }
 
@@ -92,7 +99,10 @@ impl Remote for GithubRemote {
             let sha = match bytes {
                 Some(b) => {
                     let s = self.client.create_blob(o, r, b).map_err(io)?;
-                    self.cache().insert(s.clone(), b.clone());
+                    let mut memo = self.client.blob_memo();
+                    memo.entry(self.key())
+                        .or_default()
+                        .insert(s.clone(), b.clone());
                     json!(s)
                 }
                 None => json!(null),

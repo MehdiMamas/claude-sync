@@ -87,6 +87,7 @@ struct Inner {
     renewing: Mutex<()>,
     expired: AtomicBool,
     cache: Mutex<HashMap<String, (String, Vec<u8>)>>,
+    blobs: Mutex<HashMap<String, HashMap<String, Vec<u8>>>>,
     limits: Mutex<HashMap<Resource, i64>>,
     counts: Mutex<BTreeMap<(String, String, String), u64>>,
 }
@@ -151,9 +152,18 @@ impl Client {
             renewing: Mutex::new(()),
             expired: AtomicBool::new(false),
             cache: Mutex::default(),
+            blobs: Mutex::default(),
             limits: Mutex::default(),
             counts: Mutex::default(),
         })))
+    }
+
+    /// Blob sha to bytes of each repo's last full read (key `owner/repo`), shared by every
+    /// `GithubRemote` made from this client, so an unchanged blob is downloaded once.
+    pub(crate) fn blob_memo(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, HashMap<String, Vec<u8>>>> {
+        lock(&self.0.blobs)
     }
 
     pub fn config(&self) -> &Config {

@@ -668,12 +668,14 @@ impl T {
         };
         self.mock("GET", &format!("{r}/commits"), 200, json!([{"sha": head, "commit": {"message": "edit\n\nmore", "author": who, "committer": who}, "author": account}])).await;
         let gf = serde_json::to_string_pretty(&gf).unwrap();
+        // a blob sha names its content, as on GitHub
+        let gsha = claude_sync_store::blob_sha(gf.as_bytes());
         let mut tree = vec![
-            json!({"path": "claude-sync.json", "mode": "100644", "type": "blob", "sha": "gf"}),
+            json!({"path": "claude-sync.json", "mode": "100644", "type": "blob", "sha": gsha}),
         ];
         self.mock(
             "GET",
-            &format!("{r}/git/blobs/gf"),
+            &format!("{r}/git/blobs/{gsha}"),
             200,
             json!({"content": b64(&gf), "encoding": "base64"}),
         )
@@ -2618,6 +2620,46 @@ mod personal {
             );
             assert_eq!(git.lock().unwrap().files()["CLAUDE.md"], "# Mine\n");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pass_after_one_file_changed_downloads_only_that_blob() {
+        let git = new_git();
+        {
+            let mut g = git.lock().unwrap();
+            g.exists = true;
+            g.private = true;
+            g.put(
+                "claude-sync-personal.json",
+                "{\"format\":1,\"new_devices_join\":true}",
+            );
+            g.put("CLAUDE.md", "# Mine\n");
+            g.put("settings.json", "{}\n");
+        }
+        let a = device("laptop", &git).await;
+        a.h.send(Command::PersonalOn).await.unwrap();
+        a.sync().await;
+        let blob_gets = || async {
+            let reqs = a.t.server.received_requests().await.unwrap();
+            reqs.iter()
+                .filter(|r| r.method.as_str() == "GET" && r.url.path().contains("/git/blobs/"))
+                .map(|r| r.url.path().rsplit('/').next().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        let before = blob_gets().await.len();
+        git.lock().unwrap().put("CLAUDE.md", "# Mine, edited\n");
+        a.sync().await;
+        // only the changed blob downloads: the unchanged synced files and the repo's own
+        // control files (claude-sync-personal.json, devices.json) are not fetched again
+        let got = &blob_gets().await[before..];
+        let n = |t: &str| {
+            got.iter()
+                .filter(|s| **s == claude_sync_store::blob_sha(t.as_bytes()))
+                .count()
+        };
+        assert_eq!(n("# Mine, edited\n"), 1, "{got:?}");
+        assert_eq!(n("{}\n") + n("# Mine\n"), 0, "{got:?}");
+        assert_eq!(got.len(), 1, "{got:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]

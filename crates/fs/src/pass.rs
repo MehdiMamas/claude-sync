@@ -11,7 +11,7 @@ use claude_sync_engine::formats::group::{SyncFlags, FILE, MAX_PLUGIN_FILE};
 use claude_sync_engine::paths::is_planned_path;
 use claude_sync_engine::plan::{plan, FileSet, Opts, Plan, Scope as PlanScope};
 use claude_sync_engine::traits::{Disk, Head, Remote, Store};
-use claude_sync_store::{blob_sha, Db, RequestRow, PERSONAL};
+use claude_sync_store::{blobs_by_sha, Db, RequestRow, PERSONAL};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;
@@ -152,10 +152,6 @@ fn fresh_flags(all: Option<&FileSet>, kept: &SyncFlags) -> SyncFlags {
         .unwrap_or_else(|| kept.clone())
 }
 
-fn blobs(f: &FileSet) -> BTreeMap<String, String> {
-    f.iter().map(|(p, b)| (p.clone(), blob_sha(b))).collect()
-}
-
 impl Pass<'_> {
     /// One repo: read the head (304: nothing new), plan, execute.
     #[allow(clippy::too_many_arguments)]
@@ -194,7 +190,7 @@ impl Pass<'_> {
             .collect();
         let remote_all = match &head {
             Some(h) => remote
-                .files(&h.sha, &blobs(&base_files))
+                .files(&h.sha, &blobs_by_sha(&base_files))
                 .map_err(|e| s(&e))?,
             None => base_files.clone(),
         };
