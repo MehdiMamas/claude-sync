@@ -74,7 +74,9 @@ async function all<T>(ctx: Ctx, path: string): Promise<T[]> {
 }
 
 function git(args: string[]): string {
-  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  // Not the caller's GIT_DIR and friends (set under a git hook or in a linked worktree): they would aim -C at the wrong repo.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], env });
 }
 
 /** Checks out issues/<n>/ of the attachments clone into `dir`; null when it has none. */
