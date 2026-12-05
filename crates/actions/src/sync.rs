@@ -36,6 +36,7 @@ impl Core {
         let r = self.run_pass();
         self.jobs_after_pass();
         self.plugins_after_pass();
+        self.migrate_to_runner();
         self.syncing = false;
         self.note_expired();
         self.drop_lost_groups();
