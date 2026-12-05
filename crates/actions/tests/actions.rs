@@ -668,12 +668,14 @@ impl T {
         };
         self.mock("GET", &format!("{r}/commits"), 200, json!([{"sha": head, "commit": {"message": "edit\n\nmore", "author": who, "committer": who}, "author": account}])).await;
         let gf = serde_json::to_string_pretty(&gf).unwrap();
+        // a blob sha names its content, as on GitHub
+        let gsha = claude_sync_store::blob_sha(gf.as_bytes());
         let mut tree = vec![
-            json!({"path": "claude-sync.json", "mode": "100644", "type": "blob", "sha": "gf"}),
+            json!({"path": "claude-sync.json", "mode": "100644", "type": "blob", "sha": gsha}),
         ];
         self.mock(
             "GET",
-            &format!("{r}/git/blobs/gf"),
+            &format!("{r}/git/blobs/{gsha}"),
             200,
             json!({"content": b64(&gf), "encoding": "base64"}),
         )
