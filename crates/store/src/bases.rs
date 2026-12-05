@@ -27,6 +27,11 @@ pub fn blob_sha(bytes: &[u8]) -> String {
     hex(&h.finalize())
 }
 
+/// A file set keyed by blob sha: what `Remote::files` takes as already-local bytes.
+pub fn blobs_by_sha(f: &FileSet) -> std::collections::BTreeMap<String, Vec<u8>> {
+    f.values().map(|b| (blob_sha(b), b.clone())).collect()
+}
+
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }

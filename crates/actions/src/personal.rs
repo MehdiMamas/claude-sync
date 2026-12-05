@@ -592,7 +592,12 @@ impl Core {
         let Some(h) = remote.head(None)? else {
             return Ok(());
         };
-        let files = remote.files(&h.sha, &BTreeMap::new())?;
+        let known = self
+            .db
+            .load_base(claude_sync_store::PERSONAL, &self.home.state)?
+            .map(|b| claude_sync_store::blobs_by_sha(&b.files))
+            .unwrap_or_default();
+        let files = remote.files(&h.sha, &known)?;
         let old = files.get(DEVICES);
         let mut list: Vec<Device> = old
             .and_then(|b| serde_json::from_slice::<DevicesFile>(b).ok())

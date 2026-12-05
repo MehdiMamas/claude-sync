@@ -43,7 +43,7 @@ impl Remote for GithubRemote {
         self.client.head(o, r, &self.branch, etag).map_err(io)
     }
 
-    fn files(&self, sha: &str, _known: &BTreeMap<String, String>) -> IoResult<FileSet> {
+    fn files(&self, sha: &str, known: &BTreeMap<String, Vec<u8>>) -> IoResult<FileSet> {
         let (o, r) = (&self.owner, &self.repo);
         let tree = self.client.tree(o, r, sha, true).map_err(io)?;
         if tree.truncated {
@@ -53,7 +53,10 @@ impl Remote for GithubRemote {
         let mut kept = HashMap::new();
         for e in tree.tree.iter().filter(|e| e.kind == "blob") {
             let Some(bsha) = &e.sha else { continue };
-            let have = self.cache().get(bsha).cloned();
+            let have = known
+                .get(bsha)
+                .cloned()
+                .or_else(|| self.cache().get(bsha).cloned());
             let bytes = match have {
                 Some(b) => b,
                 None => self.client.blob(o, r, bsha).map_err(io)?,

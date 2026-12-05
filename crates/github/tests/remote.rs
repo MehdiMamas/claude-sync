@@ -182,3 +182,23 @@ fn push_to_an_empty_repo_uses_the_contents_api() {
     p.insert("claude-sync.json".to_string(), Some(b"{}".to_vec()));
     assert_eq!(r.push("", &p, "create group").unwrap(), "c1");
 }
+
+#[test]
+fn a_fresh_remote_downloads_no_blob_whose_bytes_are_already_known() {
+    let s = Srv::new();
+    tree_mock(&s, "c1");
+    s.mount(
+        Mock::given(method("GET"))
+            .and(wiremock::matchers::path_regex("^/repos/o/r/git/blobs/"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0),
+    );
+    let known = BTreeMap::from([
+        ("b1".to_string(), b"a".to_vec()),
+        ("b2".into(), b"b".to_vec()),
+    ]);
+    let r = GithubRemote::new(s.client(), "o", "r", "main");
+    let f = r.files("c1", &known).unwrap();
+    assert_eq!(f["CLAUDE.md"], b"a");
+    assert_eq!(f["skills/a.md"], b"b");
+}
