@@ -2647,8 +2647,8 @@ mod personal {
         let before = blob_gets().await.len();
         git.lock().unwrap().put("CLAUDE.md", "# Mine, edited\n");
         a.sync().await;
-        // the synced files: the one that changed downloads once, the unchanged ones never again
-        // (the repo's own control files, outside the synced set, are read each pass)
+        // only the changed blob downloads: the unchanged synced files and the repo's own
+        // control files (claude-sync-personal.json, devices.json) are not fetched again
         let got = &blob_gets().await[before..];
         let n = |t: &str| {
             got.iter()
@@ -2657,6 +2657,7 @@ mod personal {
         };
         assert_eq!(n("# Mine, edited\n"), 1, "{got:?}");
         assert_eq!(n("{}\n") + n("# Mine\n"), 0, "{got:?}");
+        assert_eq!(got.len(), 1, "{got:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]

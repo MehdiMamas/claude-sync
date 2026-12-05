@@ -6,15 +6,12 @@ use claude_sync_engine::plan::FileSet;
 use claude_sync_engine::traits::{Head, IoError, IoResult, Remote};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
 
 pub struct GithubRemote {
     client: Client,
     owner: String,
     repo: String,
     branch: String,
-    /// Blob sha to bytes, for the paths of the last tree read or pushed.
-    blobs: Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl GithubRemote {
@@ -24,12 +21,11 @@ impl GithubRemote {
             owner: owner.into(),
             repo: repo.into(),
             branch: branch.into(),
-            blobs: Mutex::default(),
         }
     }
 
-    fn cache(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<u8>>> {
-        self.blobs.lock().unwrap_or_else(|e| e.into_inner())
+    fn key(&self) -> String {
+        format!("{}/{}", self.owner, self.repo).to_lowercase()
     }
 }
 
@@ -50,13 +46,12 @@ impl Remote for GithubRemote {
             return Err(IoError("the repo is too large to read in one piece".into()));
         }
         let mut out = FileSet::new();
+        let key = self.key();
+        let old = self.client.blob_memo().remove(&key).unwrap_or_default();
         let mut kept = HashMap::new();
         for e in tree.tree.iter().filter(|e| e.kind == "blob") {
             let Some(bsha) = &e.sha else { continue };
-            let have = known
-                .get(bsha)
-                .cloned()
-                .or_else(|| self.cache().get(bsha).cloned());
+            let have = known.get(bsha).or_else(|| old.get(bsha)).cloned();
             let bytes = match have {
                 Some(b) => b,
                 None => self.client.blob(o, r, bsha).map_err(io)?,
@@ -64,7 +59,7 @@ impl Remote for GithubRemote {
             kept.insert(bsha.clone(), bytes.clone());
             out.insert(e.path.clone(), bytes);
         }
-        *self.cache() = kept;
+        self.client.blob_memo().insert(key, kept);
         Ok(out)
     }
 
@@ -95,7 +90,10 @@ impl Remote for GithubRemote {
             let sha = match bytes {
                 Some(b) => {
                     let s = self.client.create_blob(o, r, b).map_err(io)?;
-                    self.cache().insert(s.clone(), b.clone());
+                    let mut memo = self.client.blob_memo();
+                    memo.entry(self.key())
+                        .or_default()
+                        .insert(s.clone(), b.clone());
                     json!(s)
                 }
                 None => json!(null),

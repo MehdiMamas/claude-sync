@@ -202,3 +202,34 @@ fn a_fresh_remote_downloads_no_blob_whose_bytes_are_already_known() {
     assert_eq!(f["CLAUDE.md"], b"a");
     assert_eq!(f["skills/a.md"], b"b");
 }
+
+#[test]
+fn two_remotes_on_one_client_download_each_blob_once() {
+    let s = Srv::new();
+    s.mount(
+        Mock::given(method("GET"))
+            .and(path("/repos/o/r/git/trees/c1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"sha": "t1", "tree": [
+                {"path": "CLAUDE.md", "mode": "100644", "type": "blob", "sha": "b1"},
+                {"path": "README.md", "mode": "100644", "type": "blob", "sha": "b2"}]})),
+            )
+            .expect(2),
+    );
+    for (b, c) in [("b1", "YQ=="), ("b2", "Yg==")] {
+        s.mount(
+            Mock::given(path(format!("/repos/o/r/git/blobs/{b}")))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(json!({"content": c, "encoding": "base64"})),
+                )
+                .expect(1),
+        );
+    }
+    let client = s.client();
+    let first = GithubRemote::new(client.clone(), "o", "r", "main");
+    first.files("c1", &BTreeMap::new()).unwrap();
+    let second = GithubRemote::new(client, "o", "r", "main");
+    let f = second.files("c1", &BTreeMap::new()).unwrap();
+    assert_eq!(f["README.md"], b"b");
+}
