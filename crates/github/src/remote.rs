@@ -47,14 +47,23 @@ impl Remote for GithubRemote {
         }
         let mut out = FileSet::new();
         let key = self.key();
-        let old = self.client.blob_memo().remove(&key).unwrap_or_default();
-        let mut kept = HashMap::new();
+        let mut kept: HashMap<String, Vec<u8>> = HashMap::new();
         for e in tree.tree.iter().filter(|e| e.kind == "blob") {
             let Some(bsha) = &e.sha else { continue };
-            let have = known.get(bsha).or_else(|| old.get(bsha)).cloned();
+            let have = known.get(bsha).cloned().or_else(|| {
+                let memo = self.client.blob_memo();
+                memo.get(&key).and_then(|m| m.get(bsha)).cloned()
+            });
             let bytes = match have {
                 Some(b) => b,
-                None => self.client.blob(o, r, bsha).map_err(io)?,
+                None => match self.client.blob(o, r, bsha) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        // keep what this read got, so the next read does not start over
+                        self.client.blob_memo().entry(key).or_default().extend(kept);
+                        return Err(io(e));
+                    }
+                },
             };
             kept.insert(bsha.clone(), bytes.clone());
             out.insert(e.path.clone(), bytes);
