@@ -581,10 +581,12 @@ impl Core {
         let now = self.now();
         let mine = st.devices.iter().find(|d| d.id == st.device_id);
         let due = mine.is_none_or(|d| d.last_seen_unix as i64 + SEEN_EVERY <= now);
-        let at = self
+        let base = self
             .db
-            .load_base(claude_sync_store::PERSONAL, &self.home.state)?
-            .map(|b| b.head_sha)
+            .load_base(claude_sync_store::PERSONAL, &self.home.state)?;
+        let at = base
+            .as_ref()
+            .map(|b| b.head_sha.clone())
             .unwrap_or_default();
         if !due && st.pending.is_empty() && at == st.devices_head {
             return Ok(());
@@ -592,9 +594,7 @@ impl Core {
         let Some(h) = remote.head(None)? else {
             return Ok(());
         };
-        let known = self
-            .db
-            .load_base(claude_sync_store::PERSONAL, &self.home.state)?
+        let known = base
             .map(|b| claude_sync_store::blobs_by_sha(&b.files))
             .unwrap_or_default();
         let files = remote.files(&h.sha, &known)?;

@@ -2621,6 +2621,45 @@ mod personal {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_pass_after_one_file_changed_downloads_only_that_blob() {
+        let git = new_git();
+        {
+            let mut g = git.lock().unwrap();
+            g.exists = true;
+            g.private = true;
+            g.put(
+                "claude-sync-personal.json",
+                "{\"format\":1,\"new_devices_join\":true}",
+            );
+            g.put("CLAUDE.md", "# Mine\n");
+            g.put("settings.json", "{}\n");
+        }
+        let a = device("laptop", &git).await;
+        a.h.send(Command::PersonalOn).await.unwrap();
+        a.sync().await;
+        let blob_gets = || async {
+            let reqs = a.t.server.received_requests().await.unwrap();
+            reqs.iter()
+                .filter(|r| r.method.as_str() == "GET" && r.url.path().contains("/git/blobs/"))
+                .map(|r| r.url.path().rsplit('/').next().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        let before = blob_gets().await.len();
+        git.lock().unwrap().put("CLAUDE.md", "# Mine, edited\n");
+        a.sync().await;
+        // the synced files: the one that changed downloads once, the unchanged ones never again
+        // (the repo's own control files, outside the synced set, are read each pass)
+        let got = &blob_gets().await[before..];
+        let n = |t: &str| {
+            got.iter()
+                .filter(|s| **s == claude_sync_store::blob_sha(t.as_bytes()))
+                .count()
+        };
+        assert_eq!(n("# Mine, edited\n"), 1, "{got:?}");
+        assert_eq!(n("{}\n") + n("# Mine\n"), 0, "{got:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn an_outage_never_swaps_an_old_name_repo_for_a_new_empty_one() {
         // down = 1..3: GitHub fails the first lookups and recovers within the same pass
         for down in [1, 2, 3, 100] {
