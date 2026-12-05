@@ -797,7 +797,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 name = "claude-sync-actions"
 version = "2.2.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "claude-sync-engine",
  "claude-sync-fs",
@@ -819,7 +819,7 @@ dependencies = [
 name = "claude-sync-app"
 version = "2.2.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "block2",
  "claude-sync-actions",
  "claude-sync-cli",
@@ -847,7 +847,7 @@ dependencies = [
 name = "claude-sync-cli"
 version = "2.2.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "clap",
  "claude-sync-actions",
@@ -902,7 +902,7 @@ dependencies = [
 name = "claude-sync-github"
 version = "2.2.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "claude-sync-engine",
  "keyring",
