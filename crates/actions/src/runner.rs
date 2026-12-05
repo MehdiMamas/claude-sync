@@ -610,11 +610,13 @@ impl Core {
         }
     }
 
-    /// Test helper: wait for the background step and apply it.
-    #[cfg(test)]
-    pub(crate) fn runner_settle(&mut self) {
+    /// Wait for the background step and apply it. A one-shot `sync` calls this before it exits,
+    /// or the step's result is lost with the process and the move never gets past its first step.
+    pub fn runner_settle(&mut self) {
         if let Some(rx) = self.runner_rx.take() {
-            match rx.recv() {
+            // Bounded: the step's own commands time out within ~7 min; this covers a child that
+            // outlives them and holds their pipes open.
+            match rx.recv_timeout(std::time::Duration::from_secs(10 * 60)) {
                 Ok(s) => self.runner_apply(s),
                 Err(_) => self.runner_died(),
             }

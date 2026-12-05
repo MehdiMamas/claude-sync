@@ -398,6 +398,7 @@ fn sync(ctx: &Ctx) -> Res {
     let Event::Synced { files, failed, .. } = core.handle(Command::SyncNow)? else {
         return Err("the sync produced no report".into());
     };
+    core.runner_settle();
     let s = core.snapshot();
     let mut text = String::new();
     for g in &s.groups {
