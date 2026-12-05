@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-sha1 = "0.10"
+sha1 = "0.11"
 sha2 = "0.10"
 
 [dev-dependencies]
