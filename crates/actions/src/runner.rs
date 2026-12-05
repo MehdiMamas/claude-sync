@@ -610,9 +610,9 @@ impl Core {
         }
     }
 
-    /// Test helper: wait for the background step and apply it.
-    #[cfg(test)]
-    pub(crate) fn runner_settle(&mut self) {
+    /// Wait for the background step and apply it. A one-shot `sync` calls this before it exits,
+    /// or the step's result is lost with the process and the move never gets past its first step.
+    pub fn runner_settle(&mut self) {
         if let Some(rx) = self.runner_rx.take() {
             match rx.recv() {
                 Ok(s) => self.runner_apply(s),
