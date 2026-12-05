@@ -87,7 +87,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       # cargo-nextest retries a failed test once (--retries 1) and marks a test that only passed on the
       # retry FLAKY in the log. nextest does not run doctests, so those run with cargo test --doc.
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         if: ${{ !cancelled() }}
         with:
           tool: nextest
@@ -112,7 +112,7 @@ jobs:
       - name: Rust toolchain llvm-tools
         if: ${{ runner.os == 'Linux' && !cancelled() }}
         run: rustup component add llvm-tools-preview
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         if: ${{ runner.os == 'Linux' && !cancelled() }}
         with:
           tool: cargo-llvm-cov
