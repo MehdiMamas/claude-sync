@@ -23,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// The group repo under either of its names (the rename keeps the old one working).
 const GROUPS: [&str; 2] = ["mehdimamas/claude-sync-data", "mehdimamas/agent-sync-data"];
 const REPO_URL: &str = "https://github.com/MehdiMamas/agent-sync-data";
-pub const DONE: &str = "Agent Sync now runs as a small scheduled script. To go back, reinstall Agent Sync 2.1.1 and turn the group back on.";
+pub const DONE: &str = "Agent Sync now runs as a small scheduled script. To go back: run the uninstall script, reinstall Agent Sync 2.1.1, turn the group back on.";
 const TIMEOUT: Duration = Duration::from_secs(180);
 const QUICK: Duration = Duration::from_secs(30);
 /// No `applied` stamp this long after an install: say so and install again.
@@ -290,6 +290,10 @@ impl Runner for SystemRunner {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "never")
             .env_remove("AGENT_SYNC_BRANCH");
+        if !cfg!(windows) {
+            // the installer bakes it into run.sh, so scheduled runs find the tools checked here
+            c.env("AGENT_SYNC_PATH", &path);
+        }
         if transition {
             c.env("AGENT_SYNC_FEATURES", "rules,hooks")
                 .env("AGENT_SYNC_KEEP_OLD", "1");
@@ -383,6 +387,8 @@ pub(crate) enum Step {
     Wait,
     Missing(Vec<&'static str>),
     Failed(String),
+    /// The runner is in place but a tool it needs is gone: keep the old way on, retry soon.
+    OffBlocked(Vec<&'static str>),
     /// No stamp for 6 hours: say so, install again (phase to go back to).
     Stalled(&'static str),
     Installed {
@@ -400,6 +406,16 @@ pub(crate) fn step(r: &dyn Runner, home: &Path, phase: &str, now: i64) -> Step {
             s @ (Stamp::Full | Stamp::Transition)
                 if phase.starts_with("t:") || s == Stamp::Full =>
             {
+                // the old way goes off only if the runner can really deliver right now
+                if s == Stamp::Transition {
+                    if lock_held(home) {
+                        return Step::Wait;
+                    }
+                    let m = r.missing();
+                    if !m.is_empty() {
+                        return Step::OffBlocked(m);
+                    }
+                }
                 Step::Saw(s)
             }
             _ if age(phase) > STALL_SECS => {
@@ -411,12 +427,12 @@ pub(crate) fn step(r: &dyn Runner, home: &Path, phase: &str, now: i64) -> Step {
             if phase.is_empty() && stamp() == Stamp::Full {
                 return Step::Saw(Stamp::Full);
             }
+            if lock_held(home) {
+                return Step::Wait;
+            }
             let m = r.missing();
             if !m.is_empty() {
                 return Step::Missing(m);
-            }
-            if lock_held(home) {
-                return Step::Wait;
             }
             let transition = phase.is_empty();
             match r.install(home, transition) {
@@ -427,8 +443,14 @@ pub(crate) fn step(r: &dyn Runner, home: &Path, phase: &str, now: i64) -> Step {
     }
 }
 
-fn backoff_secs(fails: u32) -> i64 {
-    (3600i64 << fails.saturating_sub(1).min(5)).min(24 * 3600)
+/// 1h doubling to 24h; `short` (the old way is still on, only the off step waits): 10 min to 2h.
+fn backoff_secs(fails: u32, short: bool) -> i64 {
+    let n = fails.saturating_sub(1).min(5);
+    if short {
+        (600i64 << n).min(7200)
+    } else {
+        (3600i64 << n).min(24 * 3600)
+    }
 }
 
 impl Core {
@@ -442,10 +464,22 @@ impl Core {
                     self.runner_apply(s);
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
-                Err(_) => self.runner_rx = None,
+                Err(_) => {
+                    self.runner_died();
+                    return;
+                }
             }
         }
         self.runner_start();
+    }
+
+    /// The step thread died: back off, never spin.
+    fn runner_died(&mut self) {
+        self.runner_rx = None;
+        self.runner_fail(
+            "Moving Agent Sync to its new scheduled script stopped unexpectedly. The old way keeps working; it is retried regularly.",
+            false,
+        );
     }
 
     fn text(&self, k: &str) -> String {
@@ -502,7 +536,7 @@ impl Core {
     }
 
     /// A failed attempt: wait longer each time.
-    fn runner_fail(&self, notice: &str) {
+    fn runner_fail(&self, notice: &str, short: bool) {
         let fails: u32 = self
             .text(K_BACKOFF)
             .split_whitespace()
@@ -513,7 +547,7 @@ impl Core {
         let _ = Store::write(
             &self.db,
             K_BACKOFF,
-            format!("{fails} {}", self.now() + backoff_secs(fails)).as_bytes(),
+            format!("{fails} {}", self.now() + backoff_secs(fails, short)).as_bytes(),
         );
         self.runner_notice(notice);
     }
@@ -528,10 +562,14 @@ impl Core {
             Step::Missing(m) => self.runner_fail(&format!(
                 "To move Agent Sync to its new scheduled script you need: {}. Until then the old way keeps working, and this is retried regularly.",
                 m.join("; ")
-            )),
+            ), false),
+            Step::OffBlocked(m) => self.runner_fail(&format!(
+                "The new scheduled script is installed, but it cannot deliver yet because it needs: {}. The old way stays on until then, and this is checked again soon.",
+                m.join("; ")
+            ), true),
             Step::Failed(e) => self.runner_fail(&format!(
                 "Moving Agent Sync to its new scheduled script failed ({e}). The old way keeps working; it is retried regularly."
-            )),
+            ), false),
             Step::Stalled(back) => {
                 let old_still = back.is_empty();
                 phase(self, back.to_string());
@@ -539,10 +577,9 @@ impl Core {
                     "The new scheduled script has not reported in after 6 hours. The old way keeps working; the script is being installed again.".to_string()
                 } else {
                     "The new scheduled script has not finished applying your group after 6 hours (see ~/.agent-sync/sync.log). It is being installed again.".to_string()
-                });
+                }, false);
             }
             Step::Installed { transition } => {
-                self.runner_ok();
                 phase(self, if transition { format!("t:{now}") } else { format!("f:{now}") });
             }
             Step::Saw(Stamp::Transition) => {
@@ -577,8 +614,10 @@ impl Core {
     #[cfg(test)]
     pub(crate) fn runner_settle(&mut self) {
         if let Some(rx) = self.runner_rx.take() {
-            let s = rx.recv().unwrap();
-            self.runner_apply(s);
+            match rx.recv() {
+                Ok(s) => self.runner_apply(s),
+                Err(_) => self.runner_died(),
+            }
         }
     }
 }
@@ -595,7 +634,7 @@ mod tests {
         std::fs::create_dir_all(d.join("scripts")).unwrap();
         std::fs::write(
             d.join("scripts/install-agent-sync.sh"),
-            "echo \"$HOME|${AGENT_SYNC_FEATURES-unset}|${AGENT_SYNC_KEEP_OLD-unset}\" > \"$HOME/ran\"\n",
+            "echo \"$HOME|${AGENT_SYNC_FEATURES-unset}|${AGENT_SYNC_KEEP_OLD-unset}\" > \"$HOME/ran\"\necho \"$AGENT_SYNC_PATH\" > \"$HOME/path\"\n",
         )
         .unwrap();
         std::env::set_var("AGENT_SYNC_FEATURES", "rules");
@@ -603,6 +642,9 @@ mod tests {
         SystemRunner.install(home.path(), false).unwrap();
         let got = std::fs::read_to_string(home.path().join("ran")).unwrap();
         assert_eq!(got.trim(), format!("{}|unset|unset", home.path().display()));
+        // the checked PATH is handed to the installer, which bakes it into run.sh
+        let p = std::fs::read_to_string(home.path().join("path")).unwrap();
+        assert!(!p.trim().is_empty());
     }
 
     #[test]
@@ -776,7 +818,13 @@ mod pure {
 
     #[test]
     fn backoff_doubles_from_one_hour_to_a_day() {
-        let h: Vec<i64> = (1..=7).map(|n| backoff_secs(n) / 3600).collect();
+        let h: Vec<i64> = (1..=7).map(|n| backoff_secs(n, false) / 3600).collect();
         assert_eq!(h, [1, 2, 4, 8, 16, 24, 24]);
+    }
+
+    #[test]
+    fn the_short_backoff_goes_from_ten_minutes_to_two_hours() {
+        let m: Vec<i64> = (1..=7).map(|n| backoff_secs(n, true) / 60).collect();
+        assert_eq!(m, [10, 20, 40, 80, 120, 120, 120]);
     }
 }

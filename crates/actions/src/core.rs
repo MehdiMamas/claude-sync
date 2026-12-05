@@ -851,6 +851,7 @@ mod tests {
         /// one entry per install: was it the transition one
         installs: std::sync::Mutex<Vec<bool>>,
         missing_calls: std::sync::atomic::AtomicU32,
+        panic: std::sync::atomic::AtomicBool,
         clock: Arc<std::sync::atomic::AtomicI64>,
     }
     impl FakeRunner {
@@ -862,6 +863,10 @@ mod tests {
         fn missing(&self) -> Vec<&'static str> {
             self.missing_calls
                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            assert!(
+                !self.panic.load(std::sync::atomic::Ordering::SeqCst),
+                "boom"
+            );
             self.missing.lock().unwrap().clone()
         }
         fn install(
@@ -888,6 +893,7 @@ mod tests {
             fail: Default::default(),
             installs: Default::default(),
             missing_calls: Default::default(),
+            panic: Default::default(),
             clock: clock.clone(),
         });
         let mut env = env_with(dir, Arc::new(crate::handover::NoProcs));
@@ -969,9 +975,9 @@ mod tests {
 
     #[test]
     fn the_done_notice_says_how_to_go_back() {
-        assert!(
-            crate::runner::DONE.contains("reinstall Agent Sync 2.1.1 and turn the group back on")
-        );
+        assert!(crate::runner::DONE.contains(
+            "run the uninstall script, reinstall Agent Sync 2.1.1, turn the group back on"
+        ));
         assert!(!crate::runner::DONE.contains("v2-final"));
     }
 
@@ -1077,5 +1083,78 @@ mod tests {
         std::fs::remove_dir(dir.path().join(".agent-sync/sync.lock")).unwrap();
         round(&mut c);
         assert_eq!(fake.installs(), [true]);
+    }
+
+    #[test]
+    fn the_lock_is_checked_before_the_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec!["bash"]);
+        std::fs::create_dir_all(dir.path().join(".agent-sync/sync.lock")).unwrap();
+        round(&mut c);
+        assert_eq!(
+            fake.missing_calls.load(std::sync::atomic::Ordering::SeqCst),
+            0
+        );
+        assert!(notes(&c).is_empty());
+    }
+
+    #[test]
+    fn the_group_stays_on_if_a_tool_vanished_after_the_transition_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        round(&mut c);
+        applied_file(dir.path(), "abc123 rules,hooks 1");
+        *fake.missing.lock().unwrap() = vec!["bash"];
+        round(&mut c);
+        assert!(!off(&c, GROUP), "old way stays on");
+        let n = notes(&c);
+        assert_eq!(n.len(), 1);
+        assert!(n[0].contains("cannot deliver yet") && n[0].contains("bash"));
+        // short wait: ten minutes, not an hour
+        fake.clock
+            .fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+        fake.missing.lock().unwrap().clear();
+        round(&mut c);
+        assert!(off(&c, GROUP));
+    }
+
+    #[test]
+    fn a_stall_loop_keeps_growing_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        let hour = 3600;
+        round(&mut c); // install 1
+        fake.clock
+            .fetch_add(6 * hour + 1, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c); // stalled: fails=1, next in 1h
+        fake.clock
+            .fetch_add(hour + 1, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c); // install 2 (no reset)
+        fake.clock
+            .fetch_add(6 * hour + 1, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c); // stalled: fails=2, next in 2h
+        fake.clock
+            .fetch_add(hour + 1, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(fake.installs().len(), 2, "one hour is no longer enough");
+        fake.clock
+            .fetch_add(hour, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        assert_eq!(fake.installs().len(), 3);
+    }
+
+    #[test]
+    fn a_dead_step_thread_backs_off_instead_of_spinning() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, fake) = runner_core(dir.path(), vec![]);
+        fake.panic.store(true, std::sync::atomic::Ordering::SeqCst);
+        round(&mut c);
+        c.migrate_to_runner(); // sees the dead thread
+        c.migrate_to_runner();
+        assert_eq!(
+            fake.missing_calls.load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+        assert_eq!(notes(&c).len(), 1);
     }
 }
